@@ -1,0 +1,52 @@
+name: Deploy develop (dev)
+
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-dobbelen-develop
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy to vleermini
+    runs-on: [self-hosted, linux, x64, dobbelen-dev]
+    env:
+      DEPLOY_PATH: /home/vleer/dobbelen
+      DEV_STACK: /home/vleer/dev-stack
+      DOCKER_BUILDKIT: "1"
+      COMPOSE_DOCKER_CLI_BUILD: "1"
+    steps:
+      - name: Sync repository
+        run: |
+          set -euo pipefail
+          cd "$DEPLOY_PATH"
+          git fetch --prune origin develop
+          git reset --hard
+          git checkout -B develop origin/develop
+          git log -1 --oneline
+
+      - name: Validate dev prerequisites
+        run: |
+          set -euo pipefail
+          cd "$DEV_STACK"
+          command -v docker >/dev/null
+          docker compose version >/dev/null
+          docker compose config >/dev/null
+
+      - name: Rebuild dev stack
+        run: |
+          set -euo pipefail
+          cd "$DEV_STACK"
+          docker compose up -d --build
+          docker compose ps
+
+      - name: Summary
+        run: |
+          echo "### dobbelen develop deployed" >> "$GITHUB_STEP_SUMMARY"
+          echo "https://dev.898944.xyz/" >> "$GITHUB_STEP_SUMMARY"
