@@ -455,9 +455,9 @@ html.theme-white {
     inset 0 0 0 18px #fff;
 }
 
+/* NO background-color on base hover/active - theme-specific rules handle ALL states */
 .menu-dropdown-item:hover {
-  background-color: var(--menu-dropdown-hover-bg);
-  /* Enhance the double outline on hover */
+  /* Enhance the double outline on hover - no background-color here */
   box-shadow: 
     inset 0 0 0 9px #000,
     inset 0 0 0 18px #fff,
@@ -465,9 +465,8 @@ html.theme-white {
 }
 
 .menu-dropdown-item-active {
-  background-color: var(--menu-dropdown-active-bg);
   color: var(--menu-dropdown-active-text);
-  /* Keep the double outline on active/selected */
+  /* Keep the double outline on active/selected - no background-color here */
   box-shadow: 
     inset 0 0 0 9px #000,
     inset 0 0 0 18px #fff,
