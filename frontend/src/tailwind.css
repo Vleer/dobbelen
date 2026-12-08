@@ -437,39 +437,47 @@ html.theme-white {
 .menu-dropdown {
   background-color: var(--menu-dropdown-bg);
   border: 1px solid var(--menu-dropdown-border);
-  padding: 0.25rem;
+  padding: 0.5rem;
   overflow: hidden;
 }
 
 .menu-dropdown-item {
   color: var(--menu-dropdown-text);
   border-radius: 0.5rem;
-  padding: 0.75rem 1rem;
-  font-size: 1rem;
+  /* Padding (>18px) must clear the inset rings so they sit in the padding zone, clear of the text */
+  padding: 1.5rem 1.75rem;
+  font-size: 1.125rem;
   font-weight: 700;
   width: 100%;
   transition: all 0.15s ease;
-  /* Double outline: black inner (9px), white outer (18px) - 3x thicker, very prominent */
-  box-shadow: 
-    inset 0 0 0 9px #000,
-    inset 0 0 0 18px #fff;
+  /* Double outline, outer→inner: WHITE (9px, pops against the darker menu behind the item),
+     then BLACK (next 9px, pops against the light item background).
+     First shadow in the list paints on top, so white must be listed first. */
+  box-shadow:
+    inset 0 0 0 9px #fff,
+    inset 0 0 0 18px #000;
+}
+
+/* Small gap between stacked items so neighbouring outer rings don't merge into one band */
+.menu-dropdown-item + .menu-dropdown-item {
+  margin-top: 0.5rem;
 }
 
 /* NO background-color on base hover/active - theme-specific rules handle ALL states */
 .menu-dropdown-item:hover {
   /* Enhance the double outline on hover - no background-color here */
-  box-shadow: 
-    inset 0 0 0 9px #000,
-    inset 0 0 0 18px #fff,
+  box-shadow:
+    inset 0 0 0 9px #fff,
+    inset 0 0 0 18px #000,
     0 0 0 4px color-mix(in srgb, var(--accent-gold) 60%, transparent);
 }
 
 .menu-dropdown-item-active {
   color: var(--menu-dropdown-active-text);
   /* Keep the double outline on active/selected - no background-color here */
-  box-shadow: 
-    inset 0 0 0 9px #000,
-    inset 0 0 0 18px #fff,
+  box-shadow:
+    inset 0 0 0 9px #fff,
+    inset 0 0 0 18px #000,
     0 0 0 4px color-mix(in srgb, var(--accent-gold) 80%, transparent);
 }
 
@@ -508,12 +516,11 @@ html.theme-default .menu-dropdown-item-active {
   color: #004d1a;
 }
 
-/* Subtext styling - bigger, more visible */
+/* Subtext styling - bigger, fully opaque so it stays readable on the light item background */
 .menu-dropdown-item-subtext {
-  font-size: 0.875rem;
-  font-weight: 500;
-  opacity: 0.9;
-  margin-top: 0.125rem;
+  font-size: 1rem;
+  font-weight: 600;
+  margin-top: 0.25rem;
 }
 
 /* Ensure text is visible on top of outlines */

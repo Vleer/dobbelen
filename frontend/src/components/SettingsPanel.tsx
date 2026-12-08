@@ -109,8 +109,8 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
               ].join(' ')}
               style={{
                 borderColor: idx === 0 ? undefined : 'var(--menu-border)',
-                backgroundColor: colorScheme === option.value ? 'var(--menu-dropdown-active-bg)' : 'var(--menu-button-bg)',
-                color: colorScheme === option.value ? 'var(--menu-dropdown-active-text)' : 'var(--menu-button-text)',
+                backgroundColor: colorScheme === option.value ? '#b8e0c8' : '#e8f5ec',
+                color: colorScheme === option.value ? '#004d1a' : '#1a3a2a',
               }}
             >
               {option.label}
@@ -138,8 +138,8 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
               ].join(' ')}
               style={{
                 borderColor: idx === 0 ? undefined : 'var(--menu-border)',
-                backgroundColor: fontSize === option.value ? 'var(--menu-dropdown-active-bg)' : 'var(--menu-button-bg)',
-                color: fontSize === option.value ? 'var(--menu-dropdown-active-text)' : 'var(--menu-button-text)',
+                backgroundColor: fontSize === option.value ? '#b8e0c8' : '#e8f5ec',
+                color: fontSize === option.value ? '#004d1a' : '#1a3a2a',
               }}
             >
               <span className={option.sizeClass}>{option.label}</span>
