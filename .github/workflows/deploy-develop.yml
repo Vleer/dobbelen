@@ -43,7 +43,9 @@ jobs:
         run: |
           set -euo pipefail
           cd "$DEV_STACK"
-          docker compose up -d --build
+          # Only dobbelen-owned services: kacenka has its own deploy workflow,
+          # and the Vite frontend hot-reloads from the bind mount.
+          docker compose up -d --build mongodb backend frontend proxy cloudflared
           docker compose ps
 
       - name: Summary
