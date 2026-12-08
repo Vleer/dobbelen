@@ -5,36 +5,44 @@ export type Language = 'en' | 'nl' | 'fr' | 'de' | 'it' | 'es' | 'cs';
 export interface LanguageConfig {
   code: Language;
   nativeName: string;
+  englishName: string;
 }
 
 export const LANGUAGES: LanguageConfig[] = [
   {
     code: 'cs',
-    nativeName: 'Čeština'
+    nativeName: 'Čeština',
+    englishName: 'Czech'
   },
   {
     code: 'de',
-    nativeName: 'Deutsch'
+    nativeName: 'Deutsch',
+    englishName: 'German'
   },
   {
     code: 'en',
-    nativeName: 'English'
+    nativeName: 'English',
+    englishName: 'English'
   },
   {
     code: 'es',
-    nativeName: 'Español'
+    nativeName: 'Español',
+    englishName: 'Spanish'
   },
   {
     code: 'fr',
-    nativeName: 'Français'
+    nativeName: 'Français',
+    englishName: 'French'
   },
   {
     code: 'it',
-    nativeName: 'Italiano'
+    nativeName: 'Italiano',
+    englishName: 'Italian'
   },
   {
     code: 'nl',
-    nativeName: 'Nederlands'
+    nativeName: 'Nederlands',
+    englishName: 'Dutch'
   }
 ];
 

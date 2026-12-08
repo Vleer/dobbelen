@@ -73,27 +73,28 @@ const LanguageSelector: React.FC<LanguageSelectorProps> = ({
           
           {/* Dropdown (visible now that menu-header-shell is not overflow:hidden) */}
           <div className={`absolute right-0 top-full mt-2 ${compact ? 'w-44' : 'w-48'} rounded-xl shadow-2xl z-20 menu-dropdown`}>
-            <div className="py-1.5">
-              {availableLanguages.map((language) => (
-                <button
-                  key={language.code}
-                  onClick={() => handleLanguageChange(language.code)}
-                  className={`w-full flex items-center space-x-3 px-4 py-2.5 text-left transition-colors ${
-                    currentLanguage === language.code ? 'menu-dropdown-item-active' : 'menu-dropdown-item'
-                  }`}
-                >
-                  <div className="w-8 h-5"><Flag code={language.code} /></div>
-                  <div className="flex flex-col">
-                    <span className="font-medium">{language.nativeName}</span>
-                  </div>
-                  {currentLanguage === language.code && (
-                    <svg className="w-5 h-5 ml-auto" style={{ color: 'var(--menu-dropdown-active-text)' }} fill="currentColor" viewBox="0 0 20 20">
-                      <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-                    </svg>
+            {availableLanguages.map((language) => (
+              <button
+                key={language.code}
+                onClick={() => handleLanguageChange(language.code)}
+                className={`w-full flex items-center space-x-3 text-left ${
+                  currentLanguage === language.code ? 'menu-dropdown-item-active' : 'menu-dropdown-item'
+                }`}
+              >
+                <div className="w-8 h-5 flex-shrink-0"><Flag code={language.code} /></div>
+                <div className="flex flex-col flex-1 min-w-0">
+                  <span className="font-medium truncate">{language.nativeName}</span>
+                  {language.englishName && language.englishName !== language.nativeName && (
+                    <span className="menu-dropdown-item-subtext truncate">{language.englishName}</span>
                   )}
-                </button>
-              ))}
-            </div>
+                </div>
+                {currentLanguage === language.code && (
+                  <svg className="w-5 h-5 ml-auto flex-shrink-0" style={{ color: 'var(--menu-dropdown-active-text)' }} fill="currentColor" viewBox="0 0 20 20">
+                    <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+                  </svg>
+                )}
+              </button>
+            ))}
           </div>
         </>
       )}
