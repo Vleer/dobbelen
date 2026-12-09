@@ -516,18 +516,60 @@ html.theme-default .menu-dropdown-item-active {
   color: #004d1a;
 }
 
-/* Subtext styling - bigger, fully opaque so it stays readable on the light item background */
+/* Subtext styling - bigger; sits inside the label pill (below), so light-on-dark is correct here */
 .menu-dropdown-item-subtext {
   font-size: 1rem;
   font-weight: 600;
   margin-top: 0.25rem;
+  color: rgba(255, 255, 255, 0.88);
 }
 
-/* Ensure text is visible on top of outlines */
-.menu-dropdown-item,
-.menu-dropdown-item * {
+/* Item art (flag) fills the whole item as its background; the double outline rings are
+   repainted on an overlay above the art, otherwise the art would cover the button's
+   own inset box-shadow. */
+.menu-dropdown-item::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 20;
+  box-shadow:
+    inset 0 0 0 9px #fff,
+    inset 0 0 0 18px #000;
+}
+
+/* Label pill: solid near-black backing with white text (+ thin white keyline so the pill
+   separates from dark flags) — white-on-black stays readable over ANY flag artwork. */
+.menu-dropdown-item-label {
+  background-color: rgba(0, 0, 0, 0.78);
+  color: #fff;
+  border-radius: 0.75rem;
+  padding: 0.5rem 0.875rem;
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.9),
+    0 2px 8px rgba(0, 0, 0, 0.45);
+  max-width: 100%;
+}
+
+/* Selected checkmark badge: same black pill / white glyph treatment, readable over any flag */
+.menu-dropdown-item-check {
+  background-color: rgba(0, 0, 0, 0.78);
+  color: #fff;
+  border-radius: 9999px;
+  padding: 0.35rem;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+  flex-shrink: 0;
+}
+
+/* Content sits above the item art; the art span itself (.menu-dropdown-item-art) is exempt
+   so its absolute positioning isn't overridden. */
+.menu-dropdown-item {
   position: relative;
-  z-index: 1;
+}
+.menu-dropdown-item > :not(.menu-dropdown-item-art) {
+  position: relative;
+  z-index: 10;
 }
 
 /* Leave game (settings) — dark red, theme-aware */

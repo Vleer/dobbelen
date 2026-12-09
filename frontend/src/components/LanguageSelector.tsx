@@ -71,27 +71,33 @@ const LanguageSelector: React.FC<LanguageSelectorProps> = ({
             }}
           />
           
-          {/* Dropdown (visible now that menu-header-shell is not overflow:hidden) */}
-          <div className={`absolute right-0 top-full mt-2 ${compact ? 'w-44' : 'w-48'} rounded-xl shadow-2xl z-20 menu-dropdown`}>
+          {/* Dropdown: always opens BELOW the button, right-aligned (bottom-right) — never flips up or centres */}
+          <div className={`absolute right-0 top-full bottom-auto origin-top-right mt-2 ${compact ? 'w-44' : 'w-48'} rounded-xl shadow-2xl z-20 menu-dropdown`}>
             {availableLanguages.map((language) => (
               <button
                 key={language.code}
                 onClick={() => handleLanguageChange(language.code)}
-                className={`w-full flex items-center space-x-3 text-left menu-dropdown-item ${
+                className={`w-full flex items-center justify-between gap-3 text-left overflow-hidden min-h-[6.5rem] menu-dropdown-item ${
                   currentLanguage === language.code ? 'menu-dropdown-item-active' : ''
                 }`}
               >
-                <div className="w-8 h-5 flex-shrink-0"><Flag code={language.code} /></div>
-                <div className="flex flex-col flex-1 min-w-0">
+                {/* Item art fills the entire item as its background (cover-cropped) */}
+                <span aria-hidden="true" className="menu-dropdown-item-art absolute inset-0 z-0">
+                  <Flag code={language.code} preserveAspectRatio="xMidYMid slice" className="h-full w-full" />
+                </span>
+                {/* Word sits right on top of the art, on a solid black pill so white text is always readable */}
+                <span className="menu-dropdown-item-label flex flex-col flex-1 min-w-0">
                   <span className="font-bold truncate">{language.nativeName}</span>
                   {language.englishName && language.englishName !== language.nativeName && (
                     <span className="menu-dropdown-item-subtext truncate">{language.englishName}</span>
                   )}
-                </div>
+                </span>
                 {currentLanguage === language.code && (
-                  <svg className="w-5 h-5 ml-auto flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                    <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-                  </svg>
+                  <span className="menu-dropdown-item-check">
+                    <svg className="w-5 h-5 block" fill="currentColor" viewBox="0 0 20 20">
+                      <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+                    </svg>
+                  </span>
                 )}
               </button>
             ))}

@@ -76,8 +76,8 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
         "rounded-2xl shadow-2xl z-[9999] p-4",
         "menu-dropdown",
         mobileCentered
-          ? "fixed left-1/2 top-1/2 w-[min(92vw,22rem)] -translate-x-1/2 -translate-y-1/2"
-          : "absolute right-0 mt-1 w-64",
+          ? "fixed right-2 bottom-2 w-[min(92vw,22rem)]"
+          : "absolute right-0 top-full mt-2 w-64",
       ].join(" ")}
     >
       {/* Close button */}
