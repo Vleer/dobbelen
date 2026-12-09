@@ -552,7 +552,22 @@ html.theme-default .menu-dropdown-item-active {
   max-width: 100%;
 }
 
-/* Selected checkmark badge: same black pill / white glyph treatment, readable over any flag */
+/* On mobile (<1024px) the button's side padding is 0, so the pill is already edge-to-edge.
+   Its own 0.875rem horizontal padding clears the 18px outline rings. */
+@media (max-width: 1023px) {
+  .menu-dropdown-item {
+    padding-left: 0;
+    padding-right: 0;
+  }
+  /* Ensure pill still spans the full content width when checkmark is hidden */
+  .menu-dropdown-item-label {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+/* Selected checkmark badge: same black pill / white glyph treatment, readable over any flag.
+   Now lives INSIDE the label pill, so the pill can run edge-to-edge without a separate gap. */
 .menu-dropdown-item-check {
   background-color: rgba(0, 0, 0, 0.78);
   color: #fff;

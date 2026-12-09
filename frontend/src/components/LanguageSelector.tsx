@@ -77,7 +77,7 @@ const LanguageSelector: React.FC<LanguageSelectorProps> = ({
               <button
                 key={language.code}
                 onClick={() => handleLanguageChange(language.code)}
-                className={`w-full flex items-center justify-between gap-3 text-left overflow-hidden min-h-[6.5rem] menu-dropdown-item ${
+                className={`w-full flex items-center text-left overflow-hidden min-h-[6.5rem] menu-dropdown-item ${
                   currentLanguage === language.code ? 'menu-dropdown-item-active' : ''
                 }`}
               >
@@ -85,20 +85,24 @@ const LanguageSelector: React.FC<LanguageSelectorProps> = ({
                 <span aria-hidden="true" className="menu-dropdown-item-art absolute inset-0 z-0">
                   <Flag code={language.code} preserveAspectRatio="xMidYMid slice" className="h-full w-full" />
                 </span>
-                {/* Word sits right on top of the art, on a solid black pill so white text is always readable */}
-                <span className="menu-dropdown-item-label flex flex-col flex-1 min-w-0">
-                  <span className="font-bold truncate">{language.nativeName}</span>
-                  {language.englishName && language.englishName !== language.nativeName && (
-                    <span className="menu-dropdown-item-subtext truncate">{language.englishName}</span>
+                {/* Word sits right on top of the art, on a solid black pill so white text is always readable.
+                    The pill is the button's only in-flow child (check inside it), so it spans the full
+                    content width — and on mobile the side padding drops to 0, making it edge-to-edge. */}
+                <span className="menu-dropdown-item-label flex items-center justify-between gap-3 flex-1 min-w-0">
+                  <span className="flex flex-col min-w-0">
+                    <span className="font-bold truncate">{language.nativeName}</span>
+                    {language.englishName && language.englishName !== language.nativeName && (
+                      <span className="menu-dropdown-item-subtext truncate">{language.englishName}</span>
+                    )}
+                  </span>
+                  {currentLanguage === language.code && (
+                    <span className="menu-dropdown-item-check">
+                      <svg className="w-5 h-5 block" fill="currentColor" viewBox="0 0 20 20">
+                        <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+                      </svg>
+                    </span>
                   )}
                 </span>
-                {currentLanguage === language.code && (
-                  <span className="menu-dropdown-item-check">
-                    <svg className="w-5 h-5 block" fill="currentColor" viewBox="0 0 20 20">
-                      <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-                    </svg>
-                  </span>
-                )}
               </button>
             ))}
           </div>
