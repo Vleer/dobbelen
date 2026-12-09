@@ -27,6 +27,8 @@ html.scale-small  { font-size: 14px; }
 html.scale-medium { font-size: 16px; }
 html.scale-large  { font-size: 18px; }
 html.scale-x-large { font-size: 21px; }
+html.scale-xx-large { font-size: 24px; }
+html.scale-xxx-large { font-size: 28px; }
 
 /* ── Animation keyframes used via inline styles ─────────────────── */
 /* Tailwind only emits @keyframes for animation utilities it finds   */

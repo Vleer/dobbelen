@@ -1,10 +1,10 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 
 export type ColorScheme = 'default' | 'dark' | 'white';
-export type FontSize = 'x-small' | 'small' | 'medium' | 'large' | 'x-large';
+export type FontSize = 'x-small' | 'small' | 'medium' | 'large' | 'x-large' | 'xx-large' | 'xxx-large';
 
 const VALID_COLOR_SCHEMES: ColorScheme[] = ['default', 'dark', 'white'];
-const VALID_FONT_SIZES: FontSize[] = ['x-small', 'small', 'medium', 'large', 'x-large'];
+const VALID_FONT_SIZES: FontSize[] = ['x-small', 'small', 'medium', 'large', 'x-large', 'xx-large', 'xxx-large'];
 
 function isColorScheme(value: string | null): value is ColorScheme {
   return VALID_COLOR_SCHEMES.includes(value as ColorScheme);
@@ -37,7 +37,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
 
   const [fontSize, setFontSizeState] = useState<FontSize>(() => {
     const saved = localStorage.getItem('fontSize');
-    return isFontSize(saved) ? saved : 'medium';
+    return isFontSize(saved) ? saved : 'x-large';
   });
 
   const [animationsEnabled, setAnimationsEnabledState] = useState<boolean>(() => {
@@ -56,7 +56,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
   // Apply font size class to <html>
   useEffect(() => {
     const html = document.documentElement;
-    html.classList.remove('scale-x-small', 'scale-small', 'scale-medium', 'scale-large', 'scale-x-large');
+    html.classList.remove('scale-x-small', 'scale-small', 'scale-medium', 'scale-large', 'scale-x-large', 'scale-xx-large', 'scale-xxx-large');
     html.classList.add(`scale-${fontSize}`);
     localStorage.setItem('fontSize', fontSize);
   }, [fontSize]);

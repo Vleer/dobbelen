@@ -67,6 +67,8 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
     { value: 'medium', label: 'Aa', sizeClass: 'text-base' },
     { value: 'large', label: 'Aa', sizeClass: 'text-lg' },
     { value: 'x-large', label: 'Aa', sizeClass: 'text-xl' },
+    { value: 'xx-large', label: 'Aa', sizeClass: 'text-2xl' },
+    { value: 'xxx-large', label: 'Aa', sizeClass: 'text-3xl' },
   ];
 
   const panelNode = (
