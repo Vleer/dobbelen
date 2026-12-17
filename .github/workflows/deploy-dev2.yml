@@ -40,5 +40,5 @@ jobs:
         run: |
           {
             echo "### dobbelen dev2 deployed"
-            echo "https://dev2.kacenka.898944.xyz/"
+            echo "https://dev2.898944.xyz/"
           } >> "$GITHUB_STEP_SUMMARY"
