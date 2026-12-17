@@ -219,7 +219,7 @@ function App() {
             {appState === 'lobby' && (
               <div className="absolute top-0 left-0 right-0 z-50 pl-2 pr-11 pt-1.5 pb-1 md:pl-3 md:pr-3 md:pt-2 md:pb-1.5">
                 <a
-                  href={isNativePlatform ? 'https://898944.xyz/kacenka/' : '/kacenka/'}
+                  href="https://kacenka.898944.xyz/"
                   target={isNativePlatform ? '_blank' : undefined}
                   rel="noreferrer"
                   aria-label="KAČENA"

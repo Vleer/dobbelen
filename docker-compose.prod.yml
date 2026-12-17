@@ -4,7 +4,9 @@
 
 services:
   mongodb:
-    image: mongo:7.0
+    # Default stays mongo:7.0; hosts without AVX support (e.g. docker-server)
+    # can set MONGO_IMAGE=mongo:4.4 in .env.
+    image: ${MONGO_IMAGE:-mongo:7.0}
     container_name: dobbelen-mongodb-prod
     environment:
       - MONGO_INITDB_DATABASE=dobbelen
@@ -14,7 +16,10 @@ services:
       - dobbelen-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "mongosh", "localhost:27017/dobbelen", "--eval", "db.runCommand('ping').ok"]
+      # mongosh exists in mongo:5+; mongo:4.4 ships the legacy `mongo` shell.
+      test:
+        - CMD-SHELL
+        - "mongosh --quiet --eval 'db.runCommand({ping:1}).ok' localhost:27017/dobbelen 2>/dev/null | grep -q 1 || mongo --quiet --eval 'db.runCommand({ping:1}).ok' localhost:27017/dobbelen 2>/dev/null | grep -q 1"
       interval: 10s
       timeout: 5s
       retries: 5
