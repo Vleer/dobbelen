@@ -1,21 +1,4 @@
 services:
-  mongodb:
-    image: mongo:7.0
-    container_name: dobbelen-mongodb
-    ports:
-      - "27017:27017"
-    environment:
-      - MONGO_INITDB_DATABASE=dobbelen
-    volumes:
-      - mongodb-data:/data/db
-    networks:
-      - dobbelen-network
-    healthcheck:
-      test: ["CMD", "mongosh", "localhost:27017/dobbelen", "--eval", "db.runCommand('ping').ok"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
   backend:
     build:
       context: ./backend
@@ -26,13 +9,9 @@ services:
     environment:
       - SPRING_PROFILES_ACTIVE=docker
       - SERVER_ADDRESS=0.0.0.0
-      - SPRING_MONGODB_URI=mongodb://mongodb:27017/dobbelen
       - APP_ALLOWED_ORIGINS=https://898944.xyz,http://localhost,http://localhost:3000,https://localhost,http://127.0.0.1,capacitor://localhost,http://192.168.0.150
     networks:
       - dobbelen-network
-    depends_on:
-      mongodb:
-        condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health"]
       interval: 15s
@@ -57,5 +36,3 @@ networks:
   dobbelen-network:
     driver: bridge
 
-volumes:
-  mongodb-data:

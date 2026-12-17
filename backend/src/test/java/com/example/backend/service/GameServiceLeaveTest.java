@@ -4,7 +4,7 @@ import com.example.backend.dto.WebSocketMessage;
 import com.example.backend.model.Game;
 import com.example.backend.model.GameState;
 import com.example.backend.model.Player;
-import com.example.backend.repository.mongo.GameMongoRepository;
+import com.example.backend.repository.GameRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,7 +34,7 @@ class GameServiceLeaveTest {
     private SimpMessagingTemplate messagingTemplate;
 
     @Mock
-    private GameMongoRepository gameMongoRepository;
+    private GameRepository gameRepository;
 
     @Mock
     private EasyAIService easyAIService;
@@ -66,7 +66,7 @@ class GameServiceLeaveTest {
                 new LinkedBlockingQueue<>(64));
         gameService = new GameService(gameTaskScheduler, aiTurnExecutor);
         injectField("messagingTemplate", messagingTemplate);
-        injectField("gameMongoRepository", gameMongoRepository);
+        injectField("gameRepository", gameRepository);
         injectField("easyAIService", easyAIService);
         injectField("mediumAIService", mediumAIService);
         injectField("hardAIService", hardAIService);

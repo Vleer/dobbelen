@@ -3,7 +3,7 @@ package com.example.backend.service;
 import com.example.backend.model.Game;
 import com.example.backend.model.GameState;
 import com.example.backend.model.Player;
-import com.example.backend.repository.mongo.GameMongoRepository;
+import com.example.backend.repository.GameRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -26,7 +26,7 @@ class GameServiceLobbyOrderTest {
     private SimpMessagingTemplate messagingTemplate;
 
     @Mock
-    private GameMongoRepository gameMongoRepository;
+    private GameRepository gameRepository;
 
     @Mock
     private EasyAIService easyAIService;

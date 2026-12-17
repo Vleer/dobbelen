@@ -3,7 +3,6 @@
 set -euo pipefail
 
 IMAGES=(
-  "mongo:7.0"
   "gradle:8.10-jdk21"
   "eclipse-temurin:21-jre"
   "node:18.20-alpine"

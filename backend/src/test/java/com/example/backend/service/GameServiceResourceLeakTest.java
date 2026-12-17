@@ -8,7 +8,7 @@ import com.example.backend.model.ChatMessage;
 import com.example.backend.model.Game;
 import com.example.backend.model.GameState;
 import com.example.backend.model.Player;
-import com.example.backend.repository.mongo.GameMongoRepository;
+import com.example.backend.repository.GameRepository;
 import com.example.backend.service.hardai.HardAIHistoryStore;
 import java.lang.reflect.Field;
 import java.util.List;
@@ -49,7 +49,7 @@ class GameServiceResourceLeakTest {
         aiTurnExecutor = new ThreadPoolExecutor(1, 4, 60L, TimeUnit.SECONDS, new LinkedBlockingQueue<>(64));
         gameService = new GameService(gameTaskScheduler, aiTurnExecutor);
         inject("messagingTemplate", Mockito.mock(SimpMessagingTemplate.class));
-        inject("gameMongoRepository", Mockito.mock(GameMongoRepository.class));
+        inject("gameRepository", Mockito.mock(GameRepository.class));
         inject("easyAIService", Mockito.mock(EasyAIService.class));
         inject("mediumAIService", Mockito.mock(MediumAIService.class));
         inject("hardAIService", Mockito.mock(HardAIService.class));
