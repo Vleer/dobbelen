@@ -1,0 +1,44 @@
+name: Deploy dev2 (vleer-server)
+
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-dobbelen-dev2
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy to vleer-server dev2
+    runs-on: [self-hosted, linux, x64, dobbelen-dev2]
+    env:
+      DEPLOY_PATH: /home/vleer/dev2-stack/repos/dobbelen
+      DEV_STACK: /home/vleer/dev2-stack
+    steps:
+      - name: Sync repository
+        run: |
+          set -euo pipefail
+          cd "$DEPLOY_PATH"
+          git fetch --prune origin develop
+          git reset --hard
+          git checkout -B develop origin/develop
+          git log -1 --oneline
+
+      - name: Rebuild dev2 stack
+        run: |
+          set -euo pipefail
+          cd "$DEV_STACK"
+          docker compose up -d --build mongodb backend frontend proxy cloudflared
+          docker compose ps
+
+      - name: Summary
+        run: |
+          {
+            echo "### dobbelen dev2 deployed"
+            echo "https://dev2.kacenka.898944.xyz/"
+          } >> "$GITHUB_STEP_SUMMARY"
