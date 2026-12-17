@@ -2,8 +2,7 @@ package com.example.backend.service;
 
 import com.example.backend.model.*;
 import com.example.backend.dto.*;
-import com.example.backend.repository.mongo.GameDocument;
-import com.example.backend.repository.mongo.GameMongoRepository;
+import com.example.backend.repository.GameRepository;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -56,7 +55,7 @@ public class GameService {
     private SimpMessagingTemplate messagingTemplate;
 
     @Autowired
-    private GameMongoRepository gameMongoRepository;
+    private GameRepository gameRepository;
 
     @Autowired
     private EasyAIService easyAIService;
@@ -68,14 +67,15 @@ public class GameService {
     private HardAIService hardAIService;
 
     /**
-     * On startup, remove all persisted games from the database.
+     * On startup, clear all in-memory games.
      * This ensures that when a new version of the application is published,
      * stale games from previous versions are cleaned up.
      */
     @PostConstruct
     public void clearGamesOnStartup() {
-        gameMongoRepository.deleteAll();
-        System.out.println("STARTUP: Cleared all persisted games from database");
+        games.clear();
+        gameRepository.deleteAll();
+        System.out.println("STARTUP: Cleared all in-memory games");
     }
 
     private static final int MAX_PLAYERS = 8;
@@ -225,7 +225,7 @@ public class GameService {
         }
 
         games.put(game.getId(), game);
-        gameMongoRepository.save(new GameDocument(game));
+        gameRepository.save(game);
         return game;
     }
 
@@ -255,7 +255,7 @@ public class GameService {
         }
 
         games.put(game.getId(), game);
-        gameMongoRepository.save(new GameDocument(game));
+        gameRepository.save(game);
         return game;
     }
 
@@ -265,8 +265,7 @@ public class GameService {
             return game;
         }
 
-        return gameMongoRepository.findById(gameId)
-                .map(GameDocument::getGame)
+        return gameRepository.findById(gameId)
                 .map(loaded -> {
                     games.put(gameId, loaded);
                     return loaded;
@@ -279,9 +278,7 @@ public class GameService {
         if (!inMemory.isEmpty()) {
             return inMemory;
         }
-        return gameMongoRepository.findAll().stream()
-                .map(GameDocument::getGame)
-                .toList();
+        return gameRepository.findAll();
     }
 
     public void startNewRound(String gameId) {

@@ -33,7 +33,7 @@ jobs:
         run: |
           set -euo pipefail
           cd "$DEV_STACK"
-          docker compose up -d --build mongodb backend frontend proxy cloudflared
+          docker compose up -d --build --remove-orphans backend frontend proxy cloudflared
           docker compose ps
 
       - name: Summary

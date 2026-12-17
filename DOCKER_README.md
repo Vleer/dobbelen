@@ -131,7 +131,7 @@ This means Cloudflare cannot reach your tunnel. Do the following:
    ```bash
    docker compose -f docker-compose.prod.yml ps
    ```
-   All four services (mongodb, backend, frontend, cloudflared) should be "Up". If cloudflared is "Exit" or restarting, check its logs.
+   All three services (backend, frontend, cloudflared) should be "Up". If cloudflared is "Exit" or restarting, check its logs.
 
 2. **Check cloudflared logs** for connection or config errors:
    ```bash
