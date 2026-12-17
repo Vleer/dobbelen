@@ -44,6 +44,9 @@ function App() {
   const [initialGameLastSeenChatCount, setInitialGameLastSeenChatCount] = useState(0);
   const { isMobile, isTablet } = useWindowSize();
   const isNativePlatform = Capacitor.isNativePlatform();
+  const kacenkaUrl =
+    import.meta.env.VITE_KACENKA_URL ||
+    (isNativePlatform ? "https://kacenka.898944.xyz/" : "/kacenka/");
 
   const countIncomingMessages = (messages: Game["chatMessages"] | undefined, currentPlayerId: string | null) => {
     if (!messages || !currentPlayerId) return 0;
@@ -219,7 +222,7 @@ function App() {
             {appState === 'lobby' && (
               <div className="absolute top-0 left-0 right-0 z-50 pl-2 pr-11 pt-1.5 pb-1 md:pl-3 md:pr-3 md:pt-2 md:pb-1.5">
                 <a
-                  href={isNativePlatform ? 'https://kacenka.898944.xyz/' : '/kacenka/'}
+                  href={kacenkaUrl}
                   target={isNativePlatform ? '_blank' : undefined}
                   rel="noreferrer"
                   aria-label="KAČENA"
