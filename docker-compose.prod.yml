@@ -1,5 +1,5 @@
 # Production/hosted: uses dedicated prod Dockerfiles.
-# Cloudflare Tunnel for 898944.xyz is owned by /home/vleer/domain (separate stack).
+# Cloudflare Tunnel for 898944.xyz is owned by /home/jeroen/domain (separate stack).
 # Run: docker compose -f docker-compose.prod.yml --env-file .env up --build -d
 
 services:

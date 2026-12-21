@@ -19,7 +19,7 @@ jobs:
       - x64
       - dobbelen-deploy
     env:
-      DEPLOY_PATH: /home/vleer/dobbelen
+      DEPLOY_PATH: /home/jeroen/dobbelen
       DOCKER_BUILDKIT: "1"
       COMPOSE_DOCKER_CLI_BUILD: "1"
 
