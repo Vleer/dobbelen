@@ -24,5 +24,9 @@ export function normalizeGame<T extends Partial<Game> & RawBooleanAliases>(raw: 
       typeof game.startingDiceCount === 'number' && game.startingDiceCount >= 3 && game.startingDiceCount <= 6
         ? game.startingDiceCount
         : 5,
+    botGame: !!game.botGame,
+    botGameDelayMs:
+      typeof game.botGameDelayMs === 'number' ? game.botGameDelayMs : 1000,
+    spectators: game.spectators ?? [],
   };
 }

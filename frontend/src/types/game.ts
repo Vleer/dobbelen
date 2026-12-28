@@ -45,6 +45,9 @@ export interface Game {
   maxPlayers: number;
   gameMode?: GameMode;
   startingDiceCount?: number;
+  botGame?: boolean;
+  botGameDelayMs?: number;
+  spectators?: Player[];
   isWaitingForPlayers: boolean;
   showAllDice: boolean;
   canContinue: boolean;
@@ -113,6 +116,9 @@ export interface GameResponse {
   maxPlayers: number;
   gameMode?: GameMode;
   startingDiceCount?: number;
+  botGame?: boolean;
+  botGameDelayMs?: number;
+  spectators?: Player[];
   isWaitingForPlayers: boolean;
   showAllDice: boolean;
   canContinue: boolean;

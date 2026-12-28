@@ -838,6 +838,8 @@ const GameTable: React.FC<GameTableProps> = ({
 
   const handleAction = async (action: string, data?: any) => {
     if (!game || !localPlayerId) return;
+    // Bot-game spectators watch only.
+    if ((game.spectators ?? []).some((s) => s.id === localPlayerId)) return;
     // Ignore duplicate taps while the previous action is still being confirmed by the server.
     if (actionLockRef.current) return;
     actionLockRef.current = true;
@@ -999,6 +1001,11 @@ const GameTable: React.FC<GameTableProps> = ({
   const playersContinued = game.playersContinued ?? [];
   const currentPlayerHasContinued = playersContinued.includes(localPlayerId);
   const handleGameEndContinue = async () => {
+    // Spectators have no rematch to continue into — back to the lobby.
+    if ((game.spectators ?? []).some((s) => s.id === localPlayerId)) {
+      if (onBack) onBack(); else window.location.reload();
+      return;
+    }
     if (!game.id || !localPlayerId) {
       onBack ? onBack() : window.location.reload();
       return;
@@ -1040,7 +1047,8 @@ const GameTable: React.FC<GameTableProps> = ({
         localPlayerId={localPlayerId}
         t={t}
         animationsEnabled={animationsEnabled}
-        disabled={isLoading || bettingDisabled || actionPending}
+        disabled={isLoading || bettingDisabled || actionPending ||
+          (game.spectators ?? []).some((s) => s.id === localPlayerId)}
         showBidDisplay={showBidDisplay}
         themeVersion={`${colorScheme}-${fontSize}`}
         matchpoint={

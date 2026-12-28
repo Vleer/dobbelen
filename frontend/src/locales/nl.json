@@ -205,5 +205,11 @@
   "game.result.losesDie": "{{playerName}} verliest een dobbelsteen 🎲−1",
   "game.result.outOfDice": "{{playerName}} is door zijn dobbelstenen heen!",
   "lobby.addAi": "AI toevoegen",
-  "modes.oefaLocked": "OefaBot heeft Klassiek dobbelen met 3 dobbelstenen nodig — verwijder hem om modus of dobbelstenen te wijzigen."
+  "modes.oefaLocked": "OefaBot heeft Klassiek dobbelen met 3 dobbelstenen nodig — verwijder hem om modus of dobbelstenen te wijzigen.",
+  "lobby.botGame": "Botspel",
+  "lobby.delayAfterMove": "Vertraging na zet",
+  "lobby.botGameHint": "Alle spelers kijken toe — alleen bots spelen, vanaf Start spel.",
+  "lobby.botGameWarning": "{{names}} wordt toeschouwer en de bots spelen. Doorgaan?",
+  "lobby.botGameNeedBots": "Botspel heeft minstens 2 bots nodig — voeg eerst bots toe.",
+  "lobby.spectating": "Kijkt toe"
 }

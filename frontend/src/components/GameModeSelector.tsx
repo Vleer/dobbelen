@@ -14,7 +14,7 @@ interface GameModeSelectorProps {
 
 const DICE_OPTIONS = [3, 4, 5, 6];
 
-const MODE_ICON: Record<GameMode, string> = {
+export const MODE_ICON: Record<GameMode, string> = {
   CLASSIC: '🏆',
   LIARS_DICE: '🎲',
   MIXED: '🔀',
@@ -54,7 +54,7 @@ const TokenPips: React.FC = () => (
 );
 
 /** The little picture-story shown inside each mode's ? popover. */
-const ModeDiagram: React.FC<{ mode: GameMode }> = ({ mode }) => {
+export const ModeDiagram: React.FC<{ mode: GameMode }> = ({ mode }) => {
   if (mode === 'CLASSIC') {
     return (
       <div className="space-y-1.5" aria-hidden>

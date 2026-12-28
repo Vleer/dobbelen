@@ -28,6 +28,9 @@ public class GameResponse {
     /** "CLASSIC", "LIARS_DICE" or "MIXED". */
     private String gameMode;
     private int startingDiceCount;
+    private boolean botGame;
+    private int botGameDelayMs;
+    private List<PlayerInfo> spectators;
     @JsonProperty("isWaitingForPlayers")
     private boolean isWaitingForPlayers;
     private boolean showAllDice;
@@ -101,6 +104,9 @@ public class GameResponse {
         this.maxPlayers = game.getMaxPlayers();
         this.gameMode = game.getGameMode().name();
         this.startingDiceCount = game.getStartingDiceCount();
+        this.botGame = game.isBotGame();
+        this.botGameDelayMs = game.getBotGameDelayMs();
+        this.spectators = game.getSpectators().stream().map(PlayerInfo::new).toList();
         this.isWaitingForPlayers = game.isWaitingForPlayers();
         this.showAllDice = game.isShowAllDice();
         this.previousRoundPlayers = game.getPreviousRoundPlayers().stream()
@@ -222,6 +228,15 @@ public class GameResponse {
 
     public int getStartingDiceCount() { return startingDiceCount; }
     public void setStartingDiceCount(int startingDiceCount) { this.startingDiceCount = startingDiceCount; }
+
+    public boolean isBotGame() { return botGame; }
+    public void setBotGame(boolean botGame) { this.botGame = botGame; }
+
+    public int getBotGameDelayMs() { return botGameDelayMs; }
+    public void setBotGameDelayMs(int botGameDelayMs) { this.botGameDelayMs = botGameDelayMs; }
+
+    public List<PlayerInfo> getSpectators() { return spectators; }
+    public void setSpectators(List<PlayerInfo> spectators) { this.spectators = spectators; }
 
     public boolean isWaitingForPlayers() {
         return isWaitingForPlayers;

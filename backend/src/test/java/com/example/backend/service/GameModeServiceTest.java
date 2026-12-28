@@ -265,4 +265,58 @@ class GameModeServiceTest {
         gameService.updateGameSettings(game.getId(), host.getId(), GameMode.CLASSIC, 3);
         assertEquals(3, game.getStartingDiceCount());
     }
+
+    @Test
+    void botGame_startMovesHumansToSpectatorsAndBotsPlay() throws Exception {
+        Game game = gameService.createMultiplayerGame(true, GameMode.CLASSIC, 3);
+        gameService.joinGame(game.getId(), "Hosty");
+        gameService.joinGame(game.getId(), "Guest");
+        gameService.joinGame(game.getId(), "AI Henk");
+        gameService.joinGame(game.getId(), "🧠AI Jan");
+        Player host = game.getPlayers().get(0);
+
+        // Partial settings update: only bot fields, mode/dice untouched.
+        gameService.updateGameSettings(game.getId(), host.getId(), null, null, true, 2500);
+        assertTrue(game.isBotGame());
+        assertEquals(2500, game.getBotGameDelayMs());
+        assertEquals(GameMode.CLASSIC, game.getGameMode());
+        assertEquals(3, game.getStartingDiceCount());
+
+        gameService.startMultiplayerGame(game.getId(), host.getId());
+
+        assertEquals(GameState.COUNTDOWN, game.getState());
+        assertEquals(2, game.getPlayers().size());
+        assertTrue(game.getPlayers().stream().allMatch(Player::isAI));
+        assertEquals(2, game.getSpectators().size());
+        assertTrue(game.getSpectators().stream().anyMatch(p -> p.getName().equals("Hosty")));
+        assertTrue(game.getSpectators().stream().anyMatch(p -> p.getName().equals("Guest")));
+
+        // Spectator keeps their token access (read/chat name resolution).
+        Player spectator = game.getSpectator(host.getId());
+        assertNotNull(spectator);
+        assertTrue(spectator.matchesToken(spectator.getSessionToken()));
+        assertEquals("Hosty", spectator.getName());
+
+        // And the game actually starts with bot dice rolled.
+        java.lang.reflect.Method doActualStart = GameService.class.getDeclaredMethod("doActualStart", String.class);
+        doActualStart.setAccessible(true);
+        doActualStart.invoke(gameService, game.getId());
+        assertEquals(GameState.IN_PROGRESS, game.getState());
+        assertTrue(game.getPlayers().stream().allMatch(p -> p.getDice().size() == 3));
+    }
+
+    @Test
+    void botGame_startWithoutTwoBotsIsRejectedAndHumansStaySeated() {
+        Game game = gameService.createMultiplayerGame(true, GameMode.CLASSIC, 5);
+        gameService.joinGame(game.getId(), "Hosty");
+        gameService.joinGame(game.getId(), "Guest");
+        gameService.joinGame(game.getId(), "AI Henk");
+        Player host = game.getPlayers().get(0);
+        gameService.updateGameSettings(game.getId(), host.getId(), null, null, true, 1000);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> gameService.startMultiplayerGame(game.getId(), host.getId()));
+        assertEquals(3, game.getPlayers().size());
+        assertTrue(game.getSpectators().isEmpty());
+    }
 }

@@ -165,6 +165,15 @@ public class Game {
     private GameMode gameMode = GameMode.CLASSIC;
     /** Dice each player starts with (3–6, default {@link GameRules#DEFAULT_DICE_PER_PLAYER}). */
     private int startingDiceCount = GameRules.DEFAULT_DICE_PER_PLAYER;
+    /**
+     * Bot game: at start, every human player is moved to {@link #spectators}
+     * and only bots play, so everyone can watch. Off by default.
+     */
+    private boolean botGame;
+    /** Extra pause after each bot move in a bot game (ms, clamped 0–10000). */
+    private int botGameDelayMs = 1000;
+    /** Former human players watching a bot game; not seated, cannot act. */
+    private List<Player> spectators = new ArrayList<>();
     private boolean isWaitingForPlayers;
     private boolean showAllDice;
     private boolean canContinue;
@@ -240,6 +249,7 @@ public class Game {
             player.getDice().clear();
         }
         eliminatedPlayers.clear();
+        spectators = new ArrayList<>();
         currentBid = null;
         previousBid = null;
         winner = null;
@@ -356,6 +366,52 @@ public class Game {
 
     public void setStartingDiceCount(int startingDiceCount) {
         this.startingDiceCount = GameRules.normalizeDicePerPlayer(startingDiceCount);
+    }
+
+    public boolean isBotGame() { return botGame; }
+    public void setBotGame(boolean botGame) { this.botGame = botGame; }
+
+    public int getBotGameDelayMs() { return botGameDelayMs; }
+    public void setBotGameDelayMs(int botGameDelayMs) {
+        this.botGameDelayMs = Math.max(0, Math.min(10_000, botGameDelayMs));
+    }
+
+    public List<Player> getSpectators() {
+        if (spectators == null) {
+            spectators = new ArrayList<>();
+        }
+        return spectators;
+    }
+
+    public void setSpectators(List<Player> spectators) {
+        this.spectators = spectators != null ? spectators : new ArrayList<>();
+    }
+
+    public boolean isSpectator(String playerId) {
+        return playerId != null && getSpectators().stream().anyMatch(p -> p.getId().equals(playerId));
+    }
+
+    public Player getSpectator(String playerId) {
+        return getSpectators().stream()
+                .filter(p -> p.getId().equals(playerId))
+                .findFirst()
+                .orElse(null);
+    }
+
+    /**
+     * Bot-game start: every human leaves the seats and spectates instead.
+     * Their dice are cleared — spectators never see a hand but their own
+     * (there is none), and broadcasts hide bot dice until reveals anyway.
+     */
+    public void moveHumanPlayersToSpectators() {
+        List<Player> humans = players.stream().filter(p -> !p.isAI()).toList();
+        for (Player human : humans) {
+            human.setDiceCount(0);
+            human.getDice().clear();
+            human.setEliminated(false);
+            getSpectators().add(human);
+        }
+        players.removeAll(humans);
     }
 
     /** Total dice held by players still in play (their current pools, not starting counts). */

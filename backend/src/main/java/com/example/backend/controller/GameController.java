@@ -217,9 +217,12 @@ public class GameController {
             @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
         try {
             authenticate(gameService.getGame(gameId), request.getPlayerId(), token);
+            // Partial update: absent fields keep their current lobby values.
+            com.example.backend.model.GameMode mode = request.getGameMode() != null
+                    ? com.example.backend.model.GameMode.fromString(request.getGameMode())
+                    : null;
             Game game = gameService.updateGameSettings(gameId, request.getPlayerId(),
-                    com.example.backend.model.GameMode.fromString(request.getGameMode()),
-                    com.example.backend.model.GameRules.normalizeDicePerPlayer(request.getStartingDiceCount()));
+                    mode, request.getStartingDiceCount(), request.getBotGame(), request.getBotGameDelayMs());
             return ResponseEntity.ok(new GameResponse(game));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().build();

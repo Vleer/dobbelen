@@ -101,7 +101,12 @@ public class GameService {
         Player player = game.getPlayers().stream()
                 .filter(p -> p.getId().equals(playerId))
                 .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Player not found in game"));
+                // Bot-game spectators keep their token and may read the
+                // (dice-hidden) game, they just cannot act as players.
+                .orElseGet(() -> game.getSpectator(playerId));
+        if (player == null) {
+            throw new IllegalArgumentException("Player not found in game");
+        }
         if (!player.matchesToken(token)) {
             throw new SecurityException("Invalid player token");
         }
@@ -834,6 +839,16 @@ public class GameService {
      */
     public Game updateGameSettings(String gameId, String requestingPlayerId,
             GameMode gameMode, int startingDiceCount) {
+        return updateGameSettings(gameId, requestingPlayerId, gameMode, startingDiceCount, null, null);
+    }
+
+    /**
+     * Partial lobby settings update: any null argument leaves that setting
+     * unchanged (mode/dice sent together by the mode selector, bot-game
+     * fields sent on their own by the bot-game toggle).
+     */
+    public Game updateGameSettings(String gameId, String requestingPlayerId,
+            GameMode gameMode, Integer startingDiceCount, Boolean botGame, Integer botGameDelayMs) {
         Game game = getGame(gameId);
         if (game.getState() != GameState.WAITING_FOR_PLAYERS) {
             throw new IllegalArgumentException("Can only change game settings in the lobby");
@@ -841,13 +856,23 @@ public class GameService {
         if (!game.isHost(requestingPlayerId)) {
             throw new IllegalArgumentException("Only the host can change game settings");
         }
+        GameMode newMode = gameMode != null ? gameMode : game.getGameMode();
+        int newDice = startingDiceCount != null
+                ? GameRules.normalizeDicePerPlayer(startingDiceCount)
+                : game.getStartingDiceCount();
         // OefaBot only exists in Classic + 3 dice: don't strand it by retuning the lobby.
-        assertOefaEligible(gameMode, startingDiceCount,
+        assertOefaEligible(newMode, newDice,
                 game.getPlayers().stream().anyMatch(p -> OefaBotService.AI_TYPE.equals(p.getAiType())));
-        game.setGameMode(gameMode);
-        game.setStartingDiceCount(startingDiceCount);
+        game.setGameMode(newMode);
+        game.setStartingDiceCount(newDice);
         for (Player player : game.getPlayers()) {
-            player.setDiceCount(startingDiceCount);
+            player.setDiceCount(newDice);
+        }
+        if (botGame != null) {
+            game.setBotGame(botGame);
+        }
+        if (botGameDelayMs != null) {
+            game.setBotGameDelayMs(botGameDelayMs);
         }
         broadcastGameUpdate(gameId);
         return game;
@@ -1097,6 +1122,12 @@ public class GameService {
         if (game == null) {
             throw new IllegalArgumentException("Game not found");
         }
+        // A spectator leaving just stops watching; the bot game goes on without them.
+        if (game.isSpectator(playerId)) {
+            game.getSpectators().removeIf(p -> p.getId().equals(playerId));
+            broadcastGameUpdate(gameId);
+            return;
+        }
         if (game.getState() != GameState.IN_PROGRESS && game.getState() != GameState.ROUND_ENDED) {
             throw new IllegalArgumentException("Can only leave when game is in progress or round ended");
         }
@@ -1291,12 +1322,16 @@ public class GameService {
         if (game == null) {
             throw new IllegalArgumentException("Game not found");
         }
-        // Resolve the player name from game state — never trust the client-supplied name
-        String resolvedName = game.getPlayers().stream()
+        // Resolve the player name from game state — never trust the client-supplied name.
+        // Bot-game spectators may chat too.
+        Player sender = game.getPlayers().stream()
                 .filter(p -> p.getId().equals(playerId))
                 .findFirst()
-                .map(Player::getName)
-                .orElseThrow(() -> new IllegalArgumentException("Player not found in game"));
+                .orElseGet(() -> game.getSpectator(playerId));
+        if (sender == null) {
+            throw new IllegalArgumentException("Player not found in game");
+        }
+        String resolvedName = sender.getName();
         String sanitized = text != null ? text.trim() : "";
         if (sanitized.isEmpty() || sanitized.length() > 200) {
             throw new IllegalArgumentException("Invalid message");
@@ -1362,6 +1397,9 @@ public class GameService {
      */
     public List<Integer> getPlayerDice(String gameId, String playerId) {
         Game game = getGame(gameId);
+        if (game.isSpectator(playerId)) {
+            return List.of(); // Spectators hold no dice.
+        }
         return game.getPlayers().stream()
                 .filter(p -> p.getId().equals(playerId))
                 .findFirst()
@@ -1382,9 +1420,7 @@ public class GameService {
         if (!game.isHost(requestingPlayerId)) {
             throw new IllegalArgumentException("Only the host can start the game");
         }
-        if (game.getPlayers().size() < 2) {
-            throw new IllegalArgumentException("Not enough players to start game. Minimum 2 players required");
-        }
+        prepareStart(game);
 
         game.setState(GameState.COUNTDOWN);
         game.setCountdownEndTime(System.currentTimeMillis() + 3000L);
@@ -1393,15 +1429,34 @@ public class GameService {
         scheduleForGame(gameId, 3000, () -> doActualStart(gameId));
     }
 
+    /**
+     * Bot-game start prep: humans become spectators and only bots remain
+     * seated. Needs at least 2 bots — checked before anyone is moved, so a
+     * rejected start leaves the lobby untouched.
+     */
+    private void prepareStart(Game game) {
+        if (!game.isBotGame()) {
+            if (game.getPlayers().size() < 2) {
+                throw new IllegalArgumentException("Not enough players to start game. Minimum 2 players required");
+            }
+            return;
+        }
+        long botCount = game.getPlayers().stream().filter(Player::isAI).count();
+        if (botCount < 2) {
+            throw new IllegalArgumentException("Bot game needs at least 2 bot players — add bots first");
+        }
+        game.moveHumanPlayersToSpectators();
+        System.out.println("BOT GAME: humans moved to spectators: "
+                + game.getSpectators().stream().map(Player::getName).toList());
+    }
+
     /** Internal overload used by the WebSocket join flow (host not yet determined). */
     public void startMultiplayerGame(String gameId) {
         Game game = getGame(gameId);
         if (game == null) {
             throw new IllegalArgumentException("Game not found");
         }
-        if (game.getPlayers().size() < 2) {
-            throw new IllegalArgumentException("Not enough players to start game. Minimum 2 players required");
-        }
+        prepareStart(game);
 
         game.setState(GameState.COUNTDOWN);
         game.setCountdownEndTime(System.currentTimeMillis() + 3000L);
@@ -1805,6 +1860,12 @@ public class GameService {
                     break;
                 default:
                     System.err.println("Unknown AI action: " + actionType);
+            }
+
+            // Bot games are for watching: pause after each move so the pace
+            // stays followable (the turn lock is held during the pause).
+            if (game.isBotGame() && game.getBotGameDelayMs() > 0) {
+                Thread.sleep(game.getBotGameDelayMs());
             }
 
             System.out.println("🤖 AI DONE: " + aiPlayer.getName() + " completed " + actionType);

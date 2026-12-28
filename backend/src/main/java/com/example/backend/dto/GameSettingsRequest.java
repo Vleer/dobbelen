@@ -7,6 +7,10 @@ public class GameSettingsRequest {
     private String gameMode;
     /** Starting dice per player (3–6). */
     private Integer startingDiceCount;
+    /** Bot game toggle; null leaves it unchanged. */
+    private Boolean botGame;
+    /** Extra pause after each bot move in a bot game (ms); null leaves it unchanged. */
+    private Integer botGameDelayMs;
 
     public GameSettingsRequest() {}
 
@@ -18,4 +22,10 @@ public class GameSettingsRequest {
 
     public Integer getStartingDiceCount() { return startingDiceCount; }
     public void setStartingDiceCount(Integer startingDiceCount) { this.startingDiceCount = startingDiceCount; }
+
+    public Boolean getBotGame() { return botGame; }
+    public void setBotGame(Boolean botGame) { this.botGame = botGame; }
+
+    public Integer getBotGameDelayMs() { return botGameDelayMs; }
+    public void setBotGameDelayMs(Integer botGameDelayMs) { this.botGameDelayMs = botGameDelayMs; }
 }

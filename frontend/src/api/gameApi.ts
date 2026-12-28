@@ -86,6 +86,20 @@ export const gameApi = {
     return normalizeGame(response.data);
   },
 
+  /** Host-only bot-game toggle + after-move delay, while waiting for players. */
+  updateBotGameSettings: async (
+    gameId: string,
+    playerId: string,
+    botGame: boolean,
+    botGameDelayMs: number
+  ): Promise<GameResponse> => {
+    const response = await axiosInstance.post<GameResponse>(
+      `/api/games/multiplayer/${gameId}/settings`,
+      { playerId, botGame, botGameDelayMs }
+    );
+    return normalizeGame(response.data);
+  },
+
   /** Host-only lobby settings: game mode + starting dice, while waiting for players. */
   updateGameSettings: async (
     gameId: string,

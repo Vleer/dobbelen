@@ -199,5 +199,11 @@
   "game.result.losesDie": "{{playerName}} loses a die 🎲−1",
   "game.result.outOfDice": "{{playerName}} is out of dice!",
   "lobby.addAi": "Add AI",
-  "modes.oefaLocked": "OefaBot needs Classic Dobbelen with 3 dice — remove it to change mode or dice."
+  "modes.oefaLocked": "OefaBot needs Classic Dobbelen with 3 dice — remove it to change mode or dice.",
+  "lobby.botGame": "Bot game",
+  "lobby.delayAfterMove": "Delay after move",
+  "lobby.botGameHint": "All players spectate — only bots play, starting at Start Game.",
+  "lobby.botGameWarning": "{{names}} will become spectators and bots will play. Continue?",
+  "lobby.botGameNeedBots": "Bot game needs at least 2 bots — add bots first.",
+  "lobby.spectating": "Spectating"
 }

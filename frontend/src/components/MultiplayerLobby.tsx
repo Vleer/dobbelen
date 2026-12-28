@@ -7,7 +7,7 @@ import { sanitizeUsername, MAX_USERNAME_LENGTH } from '../utils/username';
 import { getSessionLikeStorage } from '../config/storage';
 import useWindowSize from '../utils/useWindowSize';
 import DiceSVG from './DiceSVG';
-import GameModeSelector from './GameModeSelector';
+import GameModeSelector, { ModeDiagram, MODE_ICON } from './GameModeSelector';
 import { getPlayerColorFromString } from '../utils/playerColors';
 
 interface MultiplayerLobbyProps {
@@ -47,8 +47,7 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
   const [hasJoined, setHasJoined] = useState(false);
   const [isInitialized, setIsInitialized] = useState(false);
   const [isPrivateGame, setIsPrivateGame] = useState(false);
-  const [lobbyGameMode, setLobbyGameMode] = useState<GameMode>('CLASSIC');
-  const [lobbyDiceCount, setLobbyDiceCount] = useState(5);
+  const [showGuestModeHelp, setShowGuestModeHelp] = useState(false);
   const [minitutorialEnabled, setMinitutorialEnabled] = useState(() => localStorage.getItem('minitutorial_enabled') === 'true');
   const [lobbyGames, setLobbyGames] = useState<Game[]>([]);
   const [lobbyExpanded, setLobbyExpanded] = useState(false);
@@ -59,6 +58,9 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
   const [internalShowChat, setInternalShowChat] = useState(false);
   const { isMobile, isTablet } = useWindowSize();
   
+  const amSpectator =
+    !!game && !!myPlayerId && (game.spectators ?? []).some((s) => s.id === myPlayerId);
+
   // Use external chat state if provided, otherwise use internal
   const showChat = externalShowChat !== undefined ? externalShowChat : internalShowChat;
   const setShowChat = onToggleChat || setInternalShowChat;
@@ -344,10 +346,13 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
           }
         });
 
-        // Kicked or no longer in game: return to main lobby (by id if we have it, else by name)
+        // Kicked or no longer in game: return to main lobby. Bot-game
+        // spectators also stay — they watch from the game table.
         const stillInGame = myPlayerId
-          ? updatedGame.players.some((p) => p.id === myPlayerId)
-          : updatedGame.players.some((p) => p.name === playerName);
+          ? updatedGame.players.some((p) => p.id === myPlayerId) ||
+            (updatedGame.spectators ?? []).some((s) => s.id === myPlayerId)
+          : updatedGame.players.some((p) => p.name === playerName) ||
+            (updatedGame.spectators ?? []).some((s) => s.name === playerName);
         if (!stillInGame) {
           resetToMainLobby(gameId);
           return;
@@ -360,8 +365,10 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
         ) {
           console.log("Game started! Transitioning to game table...");
           const player = myPlayerId
-            ? updatedGame.players.find((p) => p.id === myPlayerId)
-            : updatedGame.players.find((p) => p.name === playerName);
+            ? updatedGame.players.find((p) => p.id === myPlayerId) ??
+              (updatedGame.spectators ?? []).find((s) => s.id === myPlayerId)
+            : updatedGame.players.find((p) => p.name === playerName) ??
+              (updatedGame.spectators ?? []).find((s) => s.name === playerName);
           if (player) {
             onGameStart(updatedGame, player.id, player.name);
           }
@@ -397,7 +404,8 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
       setError("");
 
       console.log("Creating multiplayer game...");
-      const gameResponse = await gameApi.createMultiplayerGame(isPrivateGame, lobbyGameMode, lobbyDiceCount);
+      // Entry screen stays simple: mode/dice are chosen in the lobby afterwards.
+      const gameResponse = await gameApi.createMultiplayerGame(isPrivateGame);
       console.log("Game created successfully:", gameResponse);
 
       // Add the host (creator) to the game
@@ -559,6 +567,18 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
     } catch (err: any) {
       console.error("Error updating game settings:", err);
       setError(err.response?.data?.message || err.message || "Failed to update game mode");
+    }
+  };
+
+  /** Host toggles bot-game (humans spectate, bots play) and its after-move delay. */
+  const updateBotGame = async (enabled: boolean, delayMs: number) => {
+    if (!game || !isHost || !myPlayerId) return;
+    try {
+      const updatedGame = await gameApi.updateBotGameSettings(game.id, myPlayerId, enabled, delayMs);
+      setGame(updatedGame);
+    } catch (err: any) {
+      console.error("Error updating bot game settings:", err);
+      setError(err.response?.data?.message || err.message || "Failed to update bot game");
     }
   };
 
@@ -788,14 +808,6 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
               </div>
             </div>
 
-            {/* Game Mode (chosen by the host when creating the game) */}
-            <GameModeSelector
-              gameMode={lobbyGameMode}
-              diceCount={lobbyDiceCount}
-              onGameModeChange={setLobbyGameMode}
-              onDiceCountChange={setLobbyDiceCount}
-            />
-
             {/* Private game checkbox + Mini tutorial checkbox + New Game */}
             <div className="space-y-2">
               <div className="lobby-card flex items-center justify-center gap-4 px-3 py-1.5">
@@ -956,7 +968,7 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
             </div>
           </div>
         ) : (
-          <div className={`lobby-joined grid gap-2 md:gap-2.5 relative ${isHost ? 'md:grid-cols-2' : ''}`}>
+          <div className={`lobby-joined grid gap-2 md:gap-2.5 relative ${isHost && !amSpectator ? 'md:grid-cols-2' : ''}`}>
             {game?.state === "COUNTDOWN" && (
               <div
                 className="fixed inset-0 z-[100] flex items-center justify-center p-4"
@@ -1042,12 +1054,32 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
               </div>
             </div>
 
-            {!isHost && (
-              <GameModeSelector
-                gameMode={game.gameMode ?? 'CLASSIC'}
-                diceCount={game.startingDiceCount ?? 5}
-                disabled
-              />
+            {(!isHost || amSpectator) && (
+              <div className="lobby-card px-3 py-2">
+                <button
+                  type="button"
+                  onClick={() => setShowGuestModeHelp((s) => !s)}
+                  aria-expanded={showGuestModeHelp}
+                  className="interactive-press flex w-full items-center justify-between gap-2 text-left"
+                >
+                  <span className="text-xs md:text-sm font-extrabold truncate">
+                    {MODE_ICON[game.gameMode ?? 'CLASSIC']}{' '}
+                    {t(game.gameMode === 'LIARS_DICE' ? 'modes.liars' : game.gameMode === 'MIXED' ? 'modes.mixed' : 'modes.classic')}
+                    {' · 🎲'}{game.startingDiceCount ?? 5}
+                    {game.botGame ? ' · 🤖' : ''}
+                    {amSpectator ? ` · 👀 ${t("lobby.spectating")}` : ''}
+                  </span>
+                  <span className="lobby-chip shrink-0">?</span>
+                </button>
+                {showGuestModeHelp && (
+                  <div className="pt-2">
+                    <ModeDiagram mode={game.gameMode ?? 'CLASSIC'} />
+                    <p className="text-[11px] md:text-xs mt-1.5 leading-snug" style={{ color: 'var(--game-text-muted)' }}>
+                      {t(game.gameMode === 'LIARS_DICE' ? 'modes.liarsHelp' : game.gameMode === 'MIXED' ? 'modes.mixedHelp' : 'modes.classicHelp')}
+                    </p>
+                  </div>
+                )}
+              </div>
             )}
 
             <div className="lobby-card px-2.5 py-2 md:p-3">
@@ -1179,7 +1211,7 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
 
             </div>
 
-            {isHost && (
+            {isHost && !amSpectator && (
               <div className="space-y-1.5 min-w-0">
               <div className="space-y-1.5">
                 {/* Game Mode section — above the Add AI section */}
@@ -1238,6 +1270,23 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                 <button
                   onClick={async () => {
                     try {
+                      if (game.botGame) {
+                        const botCount = game.players.filter((p) =>
+                          p.name.startsWith("AI ") || p.name.startsWith("🧠AI ") ||
+                          p.name.startsWith("🎯AI ") || p.name.startsWith("OefaBot")).length;
+                        if (botCount < 2) {
+                          setError(t("lobby.botGameNeedBots"));
+                          return;
+                        }
+                        const otherHumans = game.players.filter(
+                          (p) => p.id !== myPlayerId &&
+                            !p.name.startsWith("AI ") && !p.name.startsWith("🧠AI ") &&
+                            !p.name.startsWith("🎯AI ") && !p.name.startsWith("OefaBot"));
+                        if (otherHumans.length > 0 &&
+                            !window.confirm(t("lobby.botGameWarning", { names: otherHumans.map((p) => p.name).join(", ") }))) {
+                          return;
+                        }
+                      }
                       console.log("Starting multiplayer game (3s countdown)...");
                       const startedGame = await gameApi.startMultiplayerGame(gameId, myPlayerId ?? '');
                       setGame(startedGame);
@@ -1279,6 +1328,55 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
               >
                 {t("lobby.cancelGame")}
               </button>
+
+              {/* Bot game toggle — at the bottom: humans spectate, bots play */}
+              <div className="lobby-card px-3 py-2 space-y-2">
+                <label className="flex items-center justify-between gap-2 cursor-pointer">
+                  <span className="text-xs md:text-sm font-extrabold">🤖 {t("lobby.botGame")}</span>
+                  <input
+                    type="checkbox"
+                    checked={!!game.botGame}
+                    onChange={(e) => {
+                      const enabled = e.target.checked;
+                      if (enabled) {
+                        const otherHumans = game.players.filter(
+                          (p) => p.id !== myPlayerId &&
+                            !p.name.startsWith("AI ") && !p.name.startsWith("🧠AI ") &&
+                            !p.name.startsWith("🎯AI ") && !p.name.startsWith("OefaBot"));
+                        if (otherHumans.length > 0 &&
+                            !window.confirm(t("lobby.botGameWarning", { names: otherHumans.map((p) => p.name).join(", ") }))) {
+                          return;
+                        }
+                      }
+                      updateBotGame(enabled, game.botGameDelayMs ?? 1000);
+                    }}
+                    className="lobby-check w-5 h-5 rounded cursor-pointer shrink-0"
+                  />
+                </label>
+                {game.botGame && (
+                  <div className="space-y-1">
+                    <span className="lobby-section-title block">{t("lobby.delayAfterMove")}</span>
+                    <div className="grid grid-cols-5 gap-1.5">
+                      {[0, 1000, 2000, 3000, 5000].map((ms) => (
+                        <button
+                          key={ms}
+                          type="button"
+                          onClick={() => updateBotGame(true, ms)}
+                          aria-pressed={(game.botGameDelayMs ?? 1000) === ms}
+                          className={`lobby-option interactive-press py-1.5 text-xs md:text-sm font-extrabold tabular-nums ${
+                            (game.botGameDelayMs ?? 1000) === ms ? 'is-active' : ''
+                          }`}
+                        >
+                          {ms === 0 ? '0s' : `${ms / 1000}s`}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-[11px] text-center" style={{ color: 'var(--game-text-muted)' }}>
+                      {t("lobby.botGameHint")}
+                    </p>
+                  </div>
+                )}
+              </div>
               </div>
             )}
           </div>
