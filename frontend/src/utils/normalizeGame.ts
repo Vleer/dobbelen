@@ -27,6 +27,16 @@ export function normalizeGame<T extends Partial<Game> & RawBooleanAliases>(raw: 
     botGame: !!game.botGame,
     botGameDelayMs:
       typeof game.botGameDelayMs === 'number' ? game.botGameDelayMs : 1000,
+    simulate: !!game.simulate,
+    simulateMsPerRound:
+      typeof game.simulateMsPerRound === 'number' ? game.simulateMsPerRound : 1000,
+    simulateGameCount:
+      typeof game.simulateGameCount === 'number' ? game.simulateGameCount : 10,
+    simulateGamesCompleted:
+      typeof game.simulateGamesCompleted === 'number' ? game.simulateGamesCompleted : 0,
+    simulationPaused: !!game.simulationPaused,
+    epoch: typeof game.epoch === 'number' ? game.epoch : 0,
+    handSequence: typeof game.handSequence === 'number' ? game.handSequence : 0,
     spectators: game.spectators ?? [],
   };
 }

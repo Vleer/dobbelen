@@ -30,6 +30,13 @@ public class GameResponse {
     private int startingDiceCount;
     private boolean botGame;
     private int botGameDelayMs;
+    private boolean simulate;
+    private int simulateMsPerRound;
+    private int simulateGameCount;
+    private int simulateGamesCompleted;
+    private boolean simulationPaused;
+    private int epoch;
+    private int handSequence;
     private List<PlayerInfo> spectators;
     @JsonProperty("isWaitingForPlayers")
     private boolean isWaitingForPlayers;
@@ -106,6 +113,13 @@ public class GameResponse {
         this.startingDiceCount = game.getStartingDiceCount();
         this.botGame = game.isBotGame();
         this.botGameDelayMs = game.getBotGameDelayMs();
+        this.simulate = game.isSimulate();
+        this.simulateMsPerRound = game.getSimulateMsPerRound();
+        this.simulateGameCount = game.getSimulateGameCount();
+        this.simulateGamesCompleted = game.getSimulateGamesCompleted();
+        this.simulationPaused = game.isSimulationPaused();
+        this.epoch = game.getEpoch();
+        this.handSequence = game.getHandSequence();
         this.spectators = game.getSpectators().stream().map(PlayerInfo::new).toList();
         this.isWaitingForPlayers = game.isWaitingForPlayers();
         this.showAllDice = game.isShowAllDice();
@@ -234,6 +248,27 @@ public class GameResponse {
 
     public int getBotGameDelayMs() { return botGameDelayMs; }
     public void setBotGameDelayMs(int botGameDelayMs) { this.botGameDelayMs = botGameDelayMs; }
+
+    public boolean isSimulate() { return simulate; }
+    public void setSimulate(boolean simulate) { this.simulate = simulate; }
+
+    public int getSimulateMsPerRound() { return simulateMsPerRound; }
+    public void setSimulateMsPerRound(int simulateMsPerRound) { this.simulateMsPerRound = simulateMsPerRound; }
+
+    public int getSimulateGameCount() { return simulateGameCount; }
+    public void setSimulateGameCount(int simulateGameCount) { this.simulateGameCount = simulateGameCount; }
+
+    public int getSimulateGamesCompleted() { return simulateGamesCompleted; }
+    public void setSimulateGamesCompleted(int simulateGamesCompleted) { this.simulateGamesCompleted = simulateGamesCompleted; }
+
+    public boolean isSimulationPaused() { return simulationPaused; }
+    public void setSimulationPaused(boolean simulationPaused) { this.simulationPaused = simulationPaused; }
+
+    public int getEpoch() { return epoch; }
+    public void setEpoch(int epoch) { this.epoch = epoch; }
+
+    public int getHandSequence() { return handSequence; }
+    public void setHandSequence(int handSequence) { this.handSequence = handSequence; }
 
     public List<PlayerInfo> getSpectators() { return spectators; }
     public void setSpectators(List<PlayerInfo> spectators) { this.spectators = spectators; }

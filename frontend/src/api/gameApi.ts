@@ -86,16 +86,21 @@ export const gameApi = {
     return normalizeGame(response.data);
   },
 
-  /** Host-only bot-game toggle + after-move delay, while waiting for players. */
+  /** Host-only bot-game toggle + after-move delay + simulate pacing, while waiting for players. */
   updateBotGameSettings: async (
     gameId: string,
     playerId: string,
-    botGame: boolean,
-    botGameDelayMs: number
+    settings: {
+      botGame?: boolean;
+      botGameDelayMs?: number;
+      simulate?: boolean;
+      simulateMsPerRound?: number;
+      simulateGameCount?: number;
+    }
   ): Promise<GameResponse> => {
     const response = await axiosInstance.post<GameResponse>(
       `/api/games/multiplayer/${gameId}/settings`,
-      { playerId, botGame, botGameDelayMs }
+      { playerId, ...settings }
     );
     return normalizeGame(response.data);
   },
@@ -223,6 +228,19 @@ export const gameApi = {
 
   playerContinue: async (gameId: string, playerId: string): Promise<import('../types/game').Game> => {
     const response = await axiosInstance.post<import('../types/game').Game>(`/api/games/multiplayer/${gameId}/player-continue`, { playerId });
+    return normalizeGame(response.data);
+  },
+
+  /** Pause/resume a running simulation (spectators included). */
+  setSimulationPaused: async (
+    gameId: string,
+    playerId: string,
+    paused: boolean
+  ): Promise<GameResponse> => {
+    const response = await axiosInstance.post<GameResponse>(
+      `/api/games/multiplayer/${gameId}/simulate-pause`,
+      { playerId, paused }
+    );
     return normalizeGame(response.data);
   },
 

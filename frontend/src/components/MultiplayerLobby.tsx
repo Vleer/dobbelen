@@ -578,11 +578,23 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
     }
   };
 
-  /** Host toggles bot-game (humans spectate, bots play) and its after-move delay. */
-  const updateBotGame = async (enabled: boolean, delayMs: number) => {
+  /** Host toggles bot-game (humans spectate, bots play), its delay, and simulate pacing. */
+  const updateBotGame = async (
+    enabled: boolean,
+    delayMs: number,
+    simulate: boolean,
+    simulateMsPerRound: number,
+    simulateGameCount: number
+  ) => {
     if (!game || !isHost || !myPlayerId) return;
     try {
-      const updatedGame = await gameApi.updateBotGameSettings(game.id, myPlayerId, enabled, delayMs);
+      const updatedGame = await gameApi.updateBotGameSettings(game.id, myPlayerId, {
+        botGame: enabled,
+        botGameDelayMs: delayMs,
+        simulate,
+        simulateMsPerRound,
+        simulateGameCount,
+      });
       setGame(updatedGame);
     } catch (err: any) {
       console.error("Error updating bot game settings:", err);
@@ -1289,12 +1301,18 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                           return;
                         }
                       }
-                      updateBotGame(enabled, game.botGameDelayMs ?? 1000);
+                      updateBotGame(
+                        enabled,
+                        game.botGameDelayMs ?? 1000,
+                        enabled ? !!game.simulate : false,
+                        game.simulateMsPerRound ?? 1000,
+                        game.simulateGameCount ?? 10
+                      );
                     }}
                     className="lobby-check w-5 h-5 rounded cursor-pointer shrink-0"
                   />
                 </label>
-                {game.botGame && (
+                {game.botGame && !game.simulate && (
                   <div className="space-y-1">
                     <span className="lobby-section-title block">{t("lobby.delayAfterMove")}</span>
                     <div className="grid grid-cols-5 gap-1.5">
@@ -1302,7 +1320,9 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                         <button
                           key={ms}
                           type="button"
-                          onClick={() => updateBotGame(true, ms)}
+                          onClick={() =>
+                            updateBotGame(true, ms, false, game.simulateMsPerRound ?? 1000, game.simulateGameCount ?? 10)
+                          }
                           aria-pressed={(game.botGameDelayMs ?? 1000) === ms}
                           className={`lobby-option interactive-press py-1.5 text-xs md:text-sm font-extrabold tabular-nums ${
                             (game.botGameDelayMs ?? 1000) === ms ? 'is-active' : ''
@@ -1315,6 +1335,73 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                     <p className="text-[11px] text-center" style={{ color: 'var(--game-text-muted)' }}>
                       {t("lobby.botGameHint")}
                     </p>
+                  </div>
+                )}
+                {game.botGame && (
+                  <div className="space-y-1">
+                    <label className="flex items-center justify-between gap-2 cursor-pointer">
+                      <span className="text-xs md:text-sm font-extrabold">⏩ {t("lobby.simulate")}</span>
+                      <input
+                        type="checkbox"
+                        checked={!!game.simulate}
+                        onChange={(e) =>
+                          updateBotGame(
+                            true,
+                            game.botGameDelayMs ?? 1000,
+                            e.target.checked,
+                            game.simulateMsPerRound ?? 1000,
+                            game.simulateGameCount ?? 10
+                          )
+                        }
+                        className="lobby-check w-5 h-5 rounded cursor-pointer shrink-0"
+                      />
+                    </label>
+                    {game.simulate && (
+                      <div className="space-y-1">
+                        <span className="lobby-section-title block">{t("lobby.simulatePerRound")}</span>
+                        <div className="grid grid-cols-6 gap-1.5">
+                          {[100, 200, 500, 1000, 2000, 5000].map((ms) => (
+                            <button
+                              key={ms}
+                              type="button"
+                              onClick={() =>
+                                updateBotGame(true, game.botGameDelayMs ?? 1000, true, ms, game.simulateGameCount ?? 10)
+                              }
+                              aria-pressed={(game.simulateMsPerRound ?? 1000) === ms}
+                              className={`lobby-option interactive-press py-1.5 text-xs md:text-sm font-extrabold tabular-nums ${
+                                (game.simulateMsPerRound ?? 1000) === ms ? 'is-active' : ''
+                              }`}
+                            >
+                              {ms < 1000 ? `${ms / 1000}s` : `${ms / 1000}s`}
+                            </button>
+                          ))}
+                        </div>
+                        <span className="lobby-section-title block">{t("lobby.simulateGames")}</span>
+                        <div className="grid grid-cols-6 gap-1.5">
+                          {[5, 10, 25, 50, 100, 500].map((count) => (
+                            <button
+                              key={count}
+                              type="button"
+                              onClick={() =>
+                                updateBotGame(
+                                  true,
+                                  game.botGameDelayMs ?? 1000,
+                                  true,
+                                  game.simulateMsPerRound ?? 1000,
+                                  count
+                                )
+                              }
+                              aria-pressed={(game.simulateGameCount ?? 10) === count}
+                              className={`lobby-option interactive-press py-1.5 text-xs md:text-sm font-extrabold tabular-nums ${
+                                (game.simulateGameCount ?? 10) === count ? 'is-active' : ''
+                              }`}
+                            >
+                              {count}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

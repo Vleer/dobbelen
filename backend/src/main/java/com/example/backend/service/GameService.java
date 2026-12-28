@@ -393,6 +393,9 @@ public class GameService {
         game.setWinner(null);
         game.setState(GameState.IN_PROGRESS);
         game.setRoundNumber(game.getRoundNumber() + 1);
+        // Simulate pacing is per round: restart the round clock/move counter.
+        game.setSimulationStartedAtMs(System.currentTimeMillis());
+        game.setSimulationMoveCount(0);
         game.setTwoPlayerRoundStartIndex(null);
         game.setShowAllDice(false);
         game.clearCurrentHandBidHistory();
@@ -430,6 +433,7 @@ public class GameService {
         // Classic/Mixed count exact face matches, as before.
         int actualCount = com.example.backend.model.GameRules.countDiceWithValue(activePlayers,
                 currentBid.getFaceValue(), game.getGameMode().wildOnesFor(currentBid.getFaceValue()));
+        game.incrementHandSequence();
         
         System.out.println("DOUBT: Player " + doubtingPlayerId + " doubted " +
                 currentBid.getQuantity() + " " + currentBid.getFaceValue() + "s. " +
@@ -573,6 +577,7 @@ public class GameService {
         // Classic/Mixed count exact face matches, as before.
         int actualCount = com.example.backend.model.GameRules.countDiceWithValue(activePlayers,
                 currentBid.getFaceValue(), game.getGameMode().wildOnesFor(currentBid.getFaceValue()));
+        game.incrementHandSequence();
         
         System.out.println("SPOT ON: Player " + spotOnPlayerId + " called spot on for " +
                 currentBid.getQuantity() + " " + currentBid.getFaceValue() + "s. " +
@@ -877,6 +882,20 @@ public class GameService {
      */
     public Game updateGameSettings(String gameId, String requestingPlayerId,
             GameMode gameMode, Integer startingDiceCount, Boolean botGame, Integer botGameDelayMs) {
+        return updateGameSettings(gameId, requestingPlayerId, gameMode, startingDiceCount,
+                botGame, botGameDelayMs, null, null);
+    }
+
+    public Game updateGameSettings(String gameId, String requestingPlayerId,
+            GameMode gameMode, Integer startingDiceCount, Boolean botGame, Integer botGameDelayMs,
+            Boolean simulate, Integer simulateMsPerRound) {
+        return updateGameSettings(gameId, requestingPlayerId, gameMode, startingDiceCount,
+                botGame, botGameDelayMs, simulate, simulateMsPerRound, null);
+    }
+
+    public Game updateGameSettings(String gameId, String requestingPlayerId,
+            GameMode gameMode, Integer startingDiceCount, Boolean botGame, Integer botGameDelayMs,
+            Boolean simulate, Integer simulateMsPerRound, Integer simulateGameCount) {
         Game game = getGame(gameId);
         if (game.getState() != GameState.WAITING_FOR_PLAYERS) {
             throw new IllegalArgumentException("Can only change game settings in the lobby");
@@ -900,6 +919,15 @@ public class GameService {
         }
         if (botGameDelayMs != null) {
             game.setBotGameDelayMs(botGameDelayMs);
+        }
+        if (simulate != null) {
+            game.setSimulate(simulate);
+        }
+        if (simulateMsPerRound != null) {
+            game.setSimulateMsPerRound(simulateMsPerRound);
+        }
+        if (simulateGameCount != null) {
+            game.setSimulateGameCount(simulateGameCount);
         }
         broadcastGameUpdate(gameId);
         return game;
@@ -1488,10 +1516,46 @@ public class GameService {
         game.setWinner(null);
         game.setGameWinner(null);
         game.setPlayersContinued(new ArrayList<>());
+        game.setSimulationPaused(false);
+        game.setSimulationPausedAtMs(0);
+        long countdownMs = game.isSimulate() ? simulateRevealPauseMs(game) : 3000L;
         game.setState(GameState.COUNTDOWN);
-        game.setCountdownEndTime(System.currentTimeMillis() + 3000L);
+        game.setCountdownEndTime(System.currentTimeMillis() + countdownMs);
         broadcastGameUpdate(gameId);
-        scheduleForGame(gameId, 3000, () -> doActualStart(gameId));
+        scheduleForGame(gameId, countdownMs, () -> doActualStart(gameId));
+        return getGameResponse(gameId);
+    }
+
+    /**
+     * Pause/resume a running simulation. Pausing holds bot turns (the
+     * round clock is adjusted on resume so the pause doesn't eat the
+     * per-round budget); resuming an ended game that stopped only because
+     * it was paused schedules the next auto-restart if games remain.
+     */
+    public GameResponse setSimulationPaused(String gameId, String playerId, boolean paused) {
+        Game game = games.get(gameId);
+        if (game == null) {
+            throw new IllegalArgumentException("Game not found: " + gameId);
+        }
+        if (!game.isBotGame() || !game.isSimulate()) {
+            throw new IllegalArgumentException("Simulation is not running in this game");
+        }
+        long now = System.currentTimeMillis();
+        if (paused && !game.isSimulationPaused()) {
+            game.setSimulationPaused(true);
+            game.setSimulationPausedAtMs(now);
+        } else if (!paused && game.isSimulationPaused()) {
+            long pausedFor = game.getSimulationPausedAtMs() > 0 ? now - game.getSimulationPausedAtMs() : 0;
+            if (game.getSimulationStartedAtMs() > 0 && pausedFor > 0) {
+                game.setSimulationStartedAtMs(game.getSimulationStartedAtMs() + pausedFor);
+            }
+            game.setSimulationPaused(false);
+            game.setSimulationPausedAtMs(0);
+            if (game.getState() == GameState.GAME_ENDED) {
+                scheduleSimulatedRestart(game, gameId);
+            }
+        }
+        broadcastGameUpdate(gameId);
         return getGameResponse(gameId);
     }
 
@@ -1585,6 +1649,10 @@ public class GameService {
         // OefaBot's 1v1 limit counts the players who will actually play:
         // in a bot game that is the bots (humans will be spectators).
         assertOefaStartEligible(game, game.getPlayers().stream().filter(Player::isAI).toList());
+        // A fresh simulation run: reset the completed-games counter and pause state.
+        game.setSimulateGamesCompleted(0);
+        game.setSimulationPaused(false);
+        game.setSimulationPausedAtMs(0);
         game.moveHumanPlayersToSpectators();
         System.out.println("BOT GAME: humans moved to spectators: "
                 + game.getSpectators().stream().map(Player::getName).toList());
@@ -1626,6 +1694,9 @@ public class GameService {
         game.setPreviousBid(null);
         game.setEliminatedPlayers(new ArrayList<>());
         game.setRoundNumber(1);
+        game.incrementEpoch();
+        game.setSimulationStartedAtMs(System.currentTimeMillis());
+        game.setSimulationMoveCount(0);
         game.setMultiplayer(true);
         game.setMaxPlayers(4);
         game.setCountdownEndTime(null);
@@ -1692,6 +1763,8 @@ public class GameService {
             game.finishStandaloneGame(roundWinner.getId());
             System.out.println("Liar's Dice game ended! Winner: " + roundWinner.getName());
             hardAIService.onGameEnded(game);
+            if (game.isSimulate()) game.incrementSimulateGamesCompleted();
+            scheduleSimulatedRestart(game, gameId);
             return;
         }
         game.setWinner(roundWinner.getId());
@@ -1701,20 +1774,28 @@ public class GameService {
             System.out.println("Game ended! Winner: " + roundWinner.getName() + " with "
                     + roundWinner.getWinTokens() + " tokens");
             hardAIService.onGameEnded(game);
+            if (game.isSimulate()) game.incrementSimulateGamesCompleted();
+            scheduleSimulatedRestart(game, gameId);
         } else {
             game.passDealerToNextPlayer();
+            long nextRoundDelay = game.isSimulate() ? simulateRevealPauseMs(game) : 8000L;
             System.out.println("Dealer button passed to next player: " + (game.getDealer() != null ? game.getDealer().getName() : "unknown"));
             System.out.println("Round won by: " + roundWinner.getName() + " with "
-                    + roundWinner.getWinTokens() + " tokens. Starting new round in 8s.");
-            scheduleForGame(gameId, 8000, () -> startNewRound(gameId));
+                    + roundWinner.getWinTokens() + " tokens. Starting new round in " + nextRoundDelay + "ms.");
+            scheduleForGame(gameId, nextRoundDelay, () -> startNewRound(gameId));
         }
     }
 
     private void scheduleEnableContinue(String gameId) {
-        // Enable continue button after 7 seconds
-        System.out.println("⏰ SCHEDULE: Scheduling enableContinue for game " + gameId + " in 7 seconds at "
+        // Normal games: enable after 7s, auto-continue after 8s. Simulated
+        // bot games scale these pauses down to a slice of the per-round target.
+        Game scheduledGame = games.get(gameId);
+        boolean simulating = scheduledGame != null && scheduledGame.isSimulate();
+        long enableDelay = simulating ? simulateRevealPauseMs(scheduledGame) : 7000L;
+        long autoDelay = simulating ? enableDelay + 25L : 8000L;
+        System.out.println("⏰ SCHEDULE: Scheduling enableContinue for game " + gameId + " in " + enableDelay + "ms at "
                 + System.currentTimeMillis());
-        scheduleForGame(gameId, 7000, () -> {
+        scheduleForGame(gameId, enableDelay, () -> {
             Game game = games.get(gameId);
             System.out.println(
                     "⏰ TIMER: EnableContinue timer fired for game " + gameId + " at " + System.currentTimeMillis()
@@ -1726,10 +1807,9 @@ public class GameService {
             }
         });
 
-        // Auto-continue after 8 seconds
-        System.out.println("⏰ SCHEDULE: Scheduling auto-continue for game " + gameId + " in 8 seconds at "
+        System.out.println("⏰ SCHEDULE: Scheduling auto-continue for game " + gameId + " in " + autoDelay + "ms at "
                 + System.currentTimeMillis());
-        scheduleForGame(gameId, 8000, () -> {
+        scheduleForGame(gameId, autoDelay, () -> {
             Game game = games.get(gameId);
             System.out.println(
                     "⏰ TIMER: Auto-continue timer fired for game " + gameId + " at " + System.currentTimeMillis()
@@ -1772,9 +1852,11 @@ public class GameService {
 
     /**
      * Scheduled task to process AI turns
-     * Runs every 500ms to check if any AI player needs to make a move
+     * Runs every 50ms to check if any AI player needs to make a move.
+     * Simulated bot games also bypass the per-player 1s act guard and the
+     * round-end delay below — their pacing is handled explicitly instead.
      */
-    @Scheduled(fixedDelay = 500)
+    @Scheduled(fixedDelay = 50)
     public void processAITurns() {
         if (games.isEmpty()) {
             return; // No games to process
@@ -1788,6 +1870,11 @@ public class GameService {
 
             // Skip if showing all dice (round ended)
             if (game.isShowAllDice()) {
+                continue;
+            }
+
+            // Paused simulations hold their turn until resumed.
+            if (game.isSimulationPaused()) {
                 continue;
             }
 
@@ -1813,7 +1900,8 @@ public class GameService {
 
             // Check if AI can act (use appropriate service based on AI type)
             String aiType = effectiveAiType(game, currentPlayer);
-            boolean canAct = switch (aiType != null ? aiType : "") {
+            boolean simulating = game.isBotGame() && game.isSimulate();
+            boolean canAct = simulating || switch (aiType != null ? aiType : "") {
                 case "HARD_AI" -> hardAIService.canAIAct(gameId, game.getRoundNumber(), currentPlayer.getId());
                 case "MEDIUM_AI" -> mediumAIService.canAIAct(gameId, game.getRoundNumber(), currentPlayer.getId());
                 case "OEFA_BOT" -> oefaBotService.canAIAct(gameId, game.getRoundNumber(), currentPlayer.getId());
@@ -1825,8 +1913,9 @@ public class GameService {
                 continue;
             }
 
-            // Check if delay after round end has passed
-            boolean canActAfterRound = switch (aiType != null ? aiType : "") {
+            // Check if delay after round end has passed (skipped while simulating:
+            // the scaled reveal pauses already gate the next hand)
+            boolean canActAfterRound = simulating || switch (aiType != null ? aiType : "") {
                 case "HARD_AI" -> hardAIService.canActAfterRoundEnd(gameId, game.isShowAllDice());
                 case "MEDIUM_AI" -> mediumAIService.canActAfterRoundEnd(gameId, game.isShowAllDice());
                 case "OEFA_BOT" -> oefaBotService.canActAfterRoundEnd(gameId, game.isShowAllDice());
@@ -1917,6 +2006,86 @@ public class GameService {
         return aiType;
     }
 
+    // ── Simulate pacing (per-round target) ──────────────────────────────
+
+    /** Reveal/next-round pause while simulating: a slice of the per-round target. */
+    private static long simulateRevealPauseMs(Game game) {
+        return Math.max(20L, Math.min(200L, game.getSimulateMsPerRound() / 40L));
+    }
+
+    /** Pause between a finished simulated game and its auto-restart. */
+    private static long simulateRestartPauseMs(Game game) {
+        return Math.max(50L, Math.min(500L, game.getSimulateMsPerRound() / 10L));
+    }
+
+    private void scheduleSimulatedRestart(Game game, String gameId) {
+        if (!game.isBotGame() || !game.isSimulate() || game.isSimulationPaused()
+                || game.getSimulateGamesCompleted() >= game.getSimulateGameCount()) {
+            return;
+        }
+        scheduleForGame(gameId, simulateRestartPauseMs(game), () -> {
+            Game current = games.get(gameId);
+            if (current != null && current.getState() == GameState.GAME_ENDED) {
+                try {
+                    restartEndedGame(gameId, current.getHostPlayerId());
+                } catch (Exception e) {
+                    System.err.println("Simulate auto-restart failed for " + gameId + ": " + e.getMessage());
+                }
+            }
+        });
+    }
+
+    /**
+     * Adaptive after-move pause for simulate mode: spread the remaining
+     * per-round time over the estimated remaining moves in this round.
+     */
+    private int computeSimulateDelayMs(Game game) {
+        long started = game.getSimulationStartedAtMs();
+        if (started <= 0) {
+            return 0;
+        }
+        long remainingMs = game.getSimulateMsPerRound() - (System.currentTimeMillis() - started);
+        if (remainingMs <= 0) {
+            return 0;
+        }
+        int moves = game.getSimulationMoveCount();
+        double progress = estimateRoundProgress(game);
+        int estimatedTotal;
+        if (moves >= 10 && progress > 0.03) {
+            estimatedTotal = (int) Math.ceil(moves / progress);
+        } else {
+            estimatedTotal = defaultExpectedMovesPerRound(game);
+        }
+        int remainingMoves = Math.max(1, estimatedTotal - moves);
+        long delay = remainingMs / remainingMoves;
+        return (int) Math.max(0, Math.min(250L, delay));
+    }
+
+    /** How far through the current round this game is, roughly 0..0.95. */
+    private double estimateRoundProgress(Game game) {
+        if (game.getGameMode() == GameMode.LIARS_DICE) {
+            // Single-round game: progress = fraction of starting dice lost.
+            int totalStart = Math.max(1, game.getPlayers().size() * game.getStartingDiceCount());
+            int totalNow = game.getActivePlayers().stream().mapToInt(Player::getDiceCount).sum();
+            double p = 1.0 - totalNow / (double) totalStart;
+            return Math.max(0.0, Math.min(0.95, p / 0.85));
+        }
+        // Token rounds: progress = eliminations so far this round.
+        int seats = Math.max(2, game.getPlayers().size());
+        int eliminated = game.getEliminatedPlayers().size();
+        return Math.max(0.0, Math.min(0.95, eliminated / (double) (seats - 1)));
+    }
+
+    private int defaultExpectedMovesPerRound(Game game) {
+        int bots = Math.max(2, game.getPlayers().size());
+        if (game.getGameMode() == GameMode.LIARS_DICE) {
+            int hands = Math.max(1, bots * game.getStartingDiceCount() - 2);
+            return Math.max(40, hands * 8);
+        }
+        // (players-1) elimination hands per round, ~8 bids per hand.
+        return Math.max(16, (bots - 1) * 8);
+    }
+
     /** Execute an AI player's turn. */
     private void executeAITurn(Game game, Player aiPlayer) {
         String gameId = game.getId();
@@ -2002,10 +2171,20 @@ public class GameService {
                     System.err.println("Unknown AI action: " + actionType);
             }
 
-            // Bot games are for watching: pause after each move so the pace
-            // stays followable (the turn lock is held during the pause).
-            if (game.isBotGame() && game.getBotGameDelayMs() > 0) {
-                Thread.sleep(game.getBotGameDelayMs());
+            // Bot-game pacing after each move (turn lock held during the pause):
+            // simulate mode spreads the per-round target over the round's
+            // estimated moves; otherwise the fixed selected delay applies.
+            if (game.isBotGame()) {
+                int pacingDelay;
+                if (game.isSimulate()) {
+                    game.incrementSimulationMoveCount();
+                    pacingDelay = computeSimulateDelayMs(game);
+                } else {
+                    pacingDelay = game.getBotGameDelayMs();
+                }
+                if (pacingDelay > 0) {
+                    Thread.sleep(pacingDelay);
+                }
             }
 
             System.out.println("🤖 AI DONE: " + aiPlayer.getName() + " completed " + actionType);

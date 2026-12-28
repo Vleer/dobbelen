@@ -444,4 +444,57 @@ class GameModeServiceTest {
         assertTrue(game.isBotGame());
         assertEquals(2000, game.getBotGameDelayMs());
     }
+
+    @Test
+    void simulate_settingsEpochAndHandSequence() throws Exception {
+        Game game = gameService.createMultiplayerGame(true, GameMode.CLASSIC, 3);
+        gameService.joinGame(game.getId(), "Hosty");
+        gameService.joinGame(game.getId(), "AI Henk");
+        gameService.joinGame(game.getId(), "🧠AI Jan");
+        Player host = game.getPlayers().get(0);
+
+        // Partial update: bot game + simulate on, 200ms per round.
+        gameService.updateGameSettings(game.getId(), host.getId(), null, null, true, null, true, 200);
+        assertTrue(game.isSimulate());
+        assertEquals(200, game.getSimulateMsPerRound());
+
+        // Out-of-range targets clamp to the 100–5000ms window.
+        gameService.updateGameSettings(game.getId(), host.getId(), null, null, null, null, null, 99999);
+        assertEquals(5000, game.getSimulateMsPerRound());
+        // Game-count target clamps to 1–500.
+        gameService.updateGameSettings(game.getId(), host.getId(), null, null, null, null, null, null, 99999);
+        assertEquals(500, game.getSimulateGameCount());
+        gameService.updateGameSettings(game.getId(), host.getId(), null, null, null, null, null, 200);
+
+        gameService.startMultiplayerGame(game.getId(), host.getId());
+        java.lang.reflect.Method doActualStart = GameService.class.getDeclaredMethod("doActualStart", String.class);
+        doActualStart.setAccessible(true);
+        doActualStart.invoke(gameService, game.getId());
+        assertEquals(1, game.getEpoch());
+        assertTrue(game.getSimulationStartedAtMs() > 0);
+
+        // A doubt resolution advances the monotonic hand sequence. Pick the
+        // doubter from whoever is not the bidder after the bid is placed.
+        Player current = game.getCurrentPlayer();
+        gameService.processBid(game.getId(), current.getId(), 1, 6);
+        Player other = game.getPlayers().stream()
+                .filter(p -> !p.getId().equals(game.getCurrentBid().getPlayerId()))
+                .findFirst().orElseThrow();
+        gameService.processDoubt(game.getId(), other.getId());
+        assertEquals(1, game.getHandSequence());
+
+        // Pause/resume toggles the held state.
+        gameService.setSimulationPaused(game.getId(), host.getId(), true);
+        assertTrue(game.isSimulationPaused());
+        gameService.setSimulationPaused(game.getId(), host.getId(), false);
+        assertFalse(game.isSimulationPaused());
+
+        // Restarting an ended simulated game bumps the epoch on actual start.
+        game.setState(GameState.GAME_ENDED);
+        gameService.restartEndedGame(game.getId(), host.getId());
+        assertEquals(GameState.COUNTDOWN, game.getState());
+        doActualStart.invoke(gameService, game.getId());
+        assertEquals(2, game.getEpoch());
+        assertEquals(GameState.IN_PROGRESS, game.getState());
+    }
 }

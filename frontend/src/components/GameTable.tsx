@@ -14,6 +14,7 @@ import GameSetup from './GameSetup';
 import LanguageSelector from './LanguageSelector';
 import SettingsPanel from './SettingsPanel';
 import StatisticsDisplay from './StatisticsDisplay';
+import BotGameStatsPanel from './BotGameStatsPanel';
 import HistoryPanel from './HistoryPanel';
 import { recordRevealStats, buildRevealEventId } from '../utils/gameStats';
 import ChatPanel from './ChatPanel';
@@ -1088,6 +1089,7 @@ const GameTable: React.FC<GameTableProps> = ({
   };
 
   const localPlayer = getLocalPlayer();
+  const isSpectatorViewer = (game.spectators ?? []).some((s) => s.id === localPlayerId);
   const opponentsInTurnOrder = getOpponentsInTurnOrder();
   const currentBidFromActivePlayer =
     game.currentBid && game.players.some((p) => p.id === game.currentBid!.playerId)
@@ -1137,6 +1139,11 @@ const GameTable: React.FC<GameTableProps> = ({
           onNewGame: handleNewGame,
         }}
       />
+
+      {/* Live statistics dock for spectated bot games (bottom, scrollable) */}
+      {!!game.botGame && isSpectatorViewer && (
+        <BotGameStatsPanel game={game} localPlayerId={localPlayerId} />
+      )}
 
       {/* Error Display - Only show critical errors, not WebSocket warnings */}
       {error &&

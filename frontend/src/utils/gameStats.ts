@@ -49,6 +49,8 @@ export interface PlayerGameStats {
   eliminations: number;
   /** Rounds you won (the last elimination of a round where you survived) */
   roundsWon: number;
+  /** Whole games you won (final round winner) */
+  gamesWon: number;
   /** Times you were still in when the round reached the last two players */
   finalsReached: number;
   /** Poker-style hand tallies from each revealed roll */
@@ -95,6 +97,7 @@ export function emptyPlayerStats(
     spotOnsFaced: 0,
     eliminations: 0,
     roundsWon: 0,
+    gamesWon: 0,
     finalsReached: 0,
     hands: emptyHandCounts(),
   };
@@ -192,6 +195,7 @@ function normalizePlayerStats(
     spotOnsFaced: Number(raw.spotOnsFaced) || 0,
     eliminations: Number(raw.eliminations) || 0,
     roundsWon: Number(raw.roundsWon) || 0,
+    gamesWon: Number(raw.gamesWon) || 0,
     finalsReached: Number(raw.finalsReached) || 0,
     hands: normalizeHands(raw.hands),
   };
@@ -269,6 +273,7 @@ export function loadAllGameStats(): GameStatsMap {
       agg.spotOnsFaced += stats.spotOnsFaced;
       agg.eliminations += stats.eliminations;
       agg.roundsWon += stats.roundsWon;
+      agg.gamesWon += stats.gamesWon;
       agg.finalsReached += stats.finalsReached;
       (Object.keys(agg.hands) as HandType[]).forEach((handType) => {
         agg.hands[handType] += stats.hands[handType] || 0;
@@ -333,6 +338,8 @@ export function buildRevealEventId(game: Game): string | null {
 
   return [
     game.id,
+    `g${game.epoch ?? 0}`,
+    `h${game.handSequence ?? 0}`,
     `r${game.roundNumber}`,
     game.lastActionType,
     game.lastActionPlayerId,
@@ -451,6 +458,10 @@ export function recordRevealStats(game: Game): boolean {
         survivorPlayer.name || resolveName(game, survivorPlayer.id)
       );
       survivor.roundsWon += 1;
+      // The final round's winner also takes the whole game.
+      if (game.gameWinner && survivorPlayer.id === game.gameWinner) {
+        survivor.gamesWon += 1;
+      }
     }
   }
 
