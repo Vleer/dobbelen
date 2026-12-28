@@ -500,4 +500,28 @@ class GameModeServiceTest {
         assertEquals(GameState.IN_PROGRESS, game.getState());
         assertFalse(game.isShowAllDice());
     }
+
+    @Test
+    void simulateBroadcastShowsBotDiceFaceUp() {
+        Game game = gameService.createMultiplayerGame(true, GameMode.CLASSIC, 3);
+        gameService.joinGame(game.getId(), "Hosty");
+        gameService.joinGame(game.getId(), "AI Henk");
+        Player host = game.getPlayers().get(0);
+        Player bot = game.getPlayers().get(1);
+        bot.setDice(new java.util.ArrayList<>(List.of(6, 6, 6)));
+
+        // Plain bot game: broadcast hides bot dice mid-hand.
+        gameService.updateGameSettings(game.getId(), host.getId(), null, null, true, null, false, null);
+        var hiddenResp = new com.example.backend.dto.GameResponse(game);
+        var hiddenBot = hiddenResp.getPlayers().stream()
+                .filter(p -> p.getName().startsWith("AI")).findFirst().orElseThrow();
+        assertTrue(hiddenBot.getDice().isEmpty());
+
+        // Simulate: every hand stays face-up for spectators.
+        gameService.updateGameSettings(game.getId(), host.getId(), null, null, null, null, true, null);
+        var shownResp = new com.example.backend.dto.GameResponse(game);
+        var shownBot = shownResp.getPlayers().stream()
+                .filter(p -> p.getName().startsWith("AI")).findFirst().orElseThrow();
+        assertEquals(List.of(6, 6, 6), shownBot.getDice());
+    }
 }

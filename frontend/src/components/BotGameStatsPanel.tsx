@@ -230,12 +230,6 @@ const BotGameStatsPanel: React.FC<BotGameStatsPanelProps> = ({ game, localPlayer
               {game.gameMode !== 'LIARS_DICE' && (leader.winTokens || 0) >= 6 ? ' · matchpoint' : ''}
             </span>
           )}
-          {game.currentBid && (
-            <span className="text-[11px] tabular-nums font-semibold" style={{ color: 'var(--game-text)' }}>
-              {t('game.currentBid')}: {game.currentBid.quantity}×{game.currentBid.faceValue}
-              {resolveName(game.currentBid.playerId) ? ` (${resolveName(game.currentPlayerId)})` : ''}
-            </span>
-          )}
         </div>
 
         {lastReveal && (

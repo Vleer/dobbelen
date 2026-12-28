@@ -85,7 +85,10 @@ public class GameResponse {
      * (all dice hidden in multiplayer unless {@code showAllDice} is set).
      */
     public GameResponse(Game game, String viewerPlayerId) {
-        boolean hideDice = game.isMultiplayer() && !game.isShowAllDice();
+        // Simulated bot games are spectated by design: every hand stays
+        // face-up in broadcasts so viewers can follow along.
+        boolean hideDice = game.isMultiplayer() && !game.isShowAllDice()
+                && !(game.isBotGame() && game.isSimulate());
         this.id = game.getId();
         this.players = game.getPlayers().stream()
                 .map(p -> {

@@ -1109,10 +1109,8 @@ export class TableScene {
           })();
     const bidAllowed =
       game.state !== 'ROUND_ENDED' && !game.showAllDice && !game.gameWinner;
-    // In simulate mode the live stats dock is the main event; the bid
-    // banner is redundant there (the panel shows the current bid).
-    const bidVisible =
-      !game.simulate && (desktop ? bidAllowed : bidAllowed && !!currentBidFromActive);
+    // Simulate mode: a small bid line under the pod rows (placed below).
+    const bidVisible = desktop ? bidAllowed : bidAllowed && !!currentBidFromActive;
     const bidder = currentBidFromActive
       ? game.players.find((pl) => pl.id === currentBidFromActive.playerId)
       : undefined;
@@ -1123,9 +1121,9 @@ export class TableScene {
       bidderName: bidder?.name || t('common.unknownPlayer'),
       bidderColor: playerColor(bidder?.color),
       statusLabel,
-      showStatus: desktop && bidVisible,
+      showStatus: desktop && bidVisible && !game.simulate,
       statusHighlight: localIsCurrent && !localPlayer?.eliminated,
-      compact: !desktop,
+      compact: !desktop || !!game.simulate,
       maxWidth: bidMaxW,
       draggable: desktop && bidVisible && !!currentBidFromActive,
     });
@@ -1274,6 +1272,12 @@ export class TableScene {
       }
       this.bidHome = { x: W / 2, y: cy };
       this.bidTarget = this.bidManualPos ? this.clampBidPos(this.bidManualPos) : this.bidHome;
+    }
+    if (game.simulate && isBotGame) {
+      // Small bid line right under the bot pod rows.
+      this.bidHome = { x: W / 2, y: botPodsBottom + bidSize.height / 2 + 8 };
+      this.bidTarget = this.bidHome;
+      this.bidManualPos = null;
     }
     if (!this.bidInit && bidVisible) {
       this.bidView.position.set(this.bidTarget.x, this.bidTarget.y);
