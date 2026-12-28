@@ -20,6 +20,8 @@ export interface SceneUpdate {
   matchpoint: { mode: 'single' | 'overtime'; playerId: string } | null;
   playerLeftNotification: string | null;
   callbacks: SceneCallbacks;
+  /** Measured bottom edge of the DOM top bar, relative to the table container (CSS px). */
+  topBarBottomPx?: number;
 }
 
 export interface PlayerRevealInfo {

@@ -1196,10 +1196,11 @@ export class TableScene {
           ? Math.max(160, W - (selWidth + 30) - 6)
           : W - 6;
         const regionW = Math.max(100, regionX1 - regionX0);
-        // Bot rows sit below the DOM top bar (p-2 ≈ 60px tall, md:p-4 ≈ 76px),
-        // plus a small gap — never tucked behind it.
+        // Bot rows sit absolutely below the DOM top bar: use its measured
+        // bottom edge when available, plus headroom for each pod's turn
+        // chevron, which pokes ~20px above the card (outside its bounds).
         const regionTop = isBotGame
-          ? Math.max(contentTop, W >= 768 ? 84 : 68)
+          ? Math.max(contentTop, W >= 768 ? 84 : 68, (u.topBarBottomPx ?? 0) + 28)
           : contentTop;
         // Always reserve the bid lane, even when no bid is currently displayed.
         const regionBottom = contentBottom - bidLane;

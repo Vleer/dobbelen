@@ -470,6 +470,8 @@ export class GameEndView extends Container {
       data.t('game.dobbelkoning'),
       data.t('game.result.youWinGame'),
       data.t('game.result.youLoseGame'),
+      data.t('game.result.gameEnded'),
+      data.t('lobby.back'),
       data.t('game.result.opponentHasWonGame', { playerName: winnerPlayer?.name || '' }),
       data.t('game.continue'),
       data.t('game.continuing'),
@@ -515,6 +517,10 @@ export class GameEndView extends Container {
     this.cardWrap.addChild(this.glow, card);
 
     const isLocalWinner = data.game.gameWinner === data.localPlayerId;
+    // Spectators (bot games) didn't win or lose — the bots played each other.
+    const isSpectator =
+      !!data.game.botGame ||
+      (data.game.spectators ?? []).some((s) => s.id === data.localPlayerId);
     const showWaiting = localContinued || this.clickedContinue;
     const maxW = Math.min(W - 28, compact ? 360 : 430);
     const maxH = H - 90;
@@ -627,7 +633,11 @@ export class GameEndView extends Container {
         playerName: winnerPlayer?.name || t('common.unknownPlayer'),
       });
       const winnerName = winnerPlayer?.name || t('common.unknownPlayer');
-      const pillText = isLocalWinner ? t('game.result.youWinGame') : t('game.result.youLoseGame');
+      const pillText = isLocalWinner
+        ? t('game.result.youWinGame')
+        : isSpectator
+          ? t('game.result.gameEnded')
+          : t('game.result.youLoseGame');
 
       const crownH = isLocalWinner ? (compact ? 58 : 78) : compact ? 36 : 46;
       const title = new Text({
@@ -777,7 +787,7 @@ export class GameEndView extends Container {
       const btn = new PixiButton({
         width: btnW,
         height: btnH,
-        label: this.clickedContinue ? t('game.continuing') : t('game.continue'),
+        label: isSpectator ? t('lobby.back') : this.clickedContinue ? t('game.continuing') : t('game.continue'),
         fontSize: compact ? 16 : 18,
         palette: p,
         manager: this.manager,
@@ -785,6 +795,11 @@ export class GameEndView extends Container {
         disabledStyle,
         disabled: this.clickedContinue,
         onTap: () => {
+          if (isSpectator) {
+            // Spectators head back to the lobby instead of continuing a rematch.
+            this.onContinue?.();
+            return;
+          }
           this.clickedContinue = true;
           btn.setDisabled(true);
           btn.setLabel(t('game.continuing'));

@@ -116,6 +116,8 @@ const GameTable: React.FC<GameTableProps> = ({
   const [tutorialDismissed, setTutorialDismissed] = useState(false);
   const historyPanelRef = useRef<HTMLDivElement>(null);
   const gameSettingsAnchorRef = useRef<HTMLDivElement>(null);
+  const topBarRef = useRef<HTMLDivElement>(null);
+  const [topBarBottomPx, setTopBarBottomPx] = useState<number | undefined>(undefined);
   const tableRef = useRef<HTMLDivElement>(null);
   const gameRef = useRef<Game | null>(game);
   const withStableMultiplayerFlag = useCallback(
@@ -155,6 +157,29 @@ const GameTable: React.FC<GameTableProps> = ({
   useEffect(() => {
     onBackRef.current = onBack;
   }, [onBack]);
+
+  // Measure the DOM top bar's bottom edge (relative to the table container)
+  // so bot-game pods can be placed absolutely below it, whatever its
+  // rendered height (breakpoints, safe areas, font scaling).
+  useEffect(() => {
+    const measure = () => {
+      const bar = topBarRef.current;
+      const box = tableRef.current;
+      if (!bar || !box) return;
+      const bottom = Math.ceil(bar.getBoundingClientRect().bottom - box.getBoundingClientRect().top);
+      setTopBarBottomPx((prev) => (prev === bottom ? prev : bottom));
+    };
+    measure();
+    const bar = topBarRef.current;
+    const observer =
+      bar && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    if (bar) observer?.observe(bar);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [!!game]);
 
   // ── Server update ordering & fast reconciliation ──────────────────
   // Every server GameResponse carries a monotonically increasing revision. This makes it
@@ -1065,6 +1090,7 @@ const GameTable: React.FC<GameTableProps> = ({
             : null
         }
         playerLeftNotification={playerLeftNotification}
+        topBarBottomPx={topBarBottomPx}
         callbacks={{
           onBid: (quantity, faceValue) => handleAction("bid", { quantity, faceValue }),
           onDoubt: () => handleAction("doubt"),
@@ -1084,7 +1110,7 @@ const GameTable: React.FC<GameTableProps> = ({
         )}
 
       {/* Top Header Bar - Absolute positioning for both mobile and desktop */}
-      <div className="absolute top-0 left-0 right-0 z-50 p-2 md:p-4">
+      <div ref={topBarRef} className="absolute top-0 left-0 right-0 z-50 p-2 md:p-4">
         <div className="mx-auto rounded-full menu-shell menu-header-shell game-topbar-shell shadow-2xl">
           <div className="menu-header-row">
           <div>
