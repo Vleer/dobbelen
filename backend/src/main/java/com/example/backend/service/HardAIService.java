@@ -173,11 +173,12 @@ public class HardAIService {
                 .toList();
         int activeCount = activePlayers.size();
         int totalDice = activePlayers.stream()
-                .mapToInt(p -> p.getDice() != null ? p.getDice().size() : 0)
+                .mapToInt(Player::getDiceCount)
                 .sum();
         if (totalDice <= 0) {
-            totalDice = activeCount * 5;
+            totalDice = activeCount * game.getStartingDiceCount();
         }
+        boolean wildOnes = game.getGameMode().wildOnes();
 
         int myTokens = aiPlayer.getWinTokens();
         int maxOpponentTokens = activePlayers.stream()
@@ -202,12 +203,15 @@ public class HardAIService {
                 performanceMonitor.summary()));
 
         AdaptiveDecisionEngine.Decision decision = decisionEngine.decide(
-                currentBid, myDice, activeCount, totalDice, primaryOpponentId, losing, winning);
+                currentBid, myDice, activeCount, totalDice, primaryOpponentId, losing, winning, wildOnes);
 
         if ("bid".equals(decision.action()) && decision.quantity() != null && decision.faceValue() != null) {
-            int myOfFace = (int) myDice.stream().filter(d -> d == decision.faceValue()).count();
+            int face = decision.faceValue();
+            int myOfFace = (int) myDice.stream()
+                    .filter(d -> d == face || (wildOnes && face != 1 && d == 1)).count();
+            double p = wildOnes && face != 1 ? 2.0 / 6.0 : 1.0 / 6.0;
             double achievability = BinomialProbability.probabilityAtLeast(
-                    decision.quantity(), myOfFace, Math.max(0, totalDice - myDice.size()));
+                    decision.quantity(), myOfFace, Math.max(0, totalDice - myDice.size()), p);
             boolean isBluff = achievability < 0.55 || myOfFace == 0;
             lastAiBluffAttempt.put(game.getId(), isBluff);
 
@@ -233,11 +237,12 @@ public class HardAIService {
         int activeCount = (int) game.getPlayers().stream().filter(p -> !p.isEliminated()).count();
         int totalDice = game.getPlayers().stream()
                 .filter(p -> !p.isEliminated())
-                .mapToInt(p -> p.getDice() != null ? p.getDice().size() : 5)
+                .mapToInt(Player::getDiceCount)
                 .sum();
         int raiseAmount = previousBid == null ? quantity
                 : Math.max(0, quantity - previousBid.getQuantity());
-        double prior = BinomialProbability.probabilityAtLeastUnconditional(quantity, totalDice);
+        double pFace = game.getGameMode().wildOnesFor(faceValue) ? 2.0 / 6.0 : 1.0 / 6.0;
+        double prior = BinomialProbability.probabilityAtLeastUnconditional(quantity, totalDice, pFace);
 
         profiler.recordBid(bidder.getId(), bidder.getName(), !bidder.isAI(),
                 quantity, faceValue, totalDice, raiseAmount, prior);
@@ -271,14 +276,17 @@ public class HardAIService {
 
         int totalDice = game.getPlayers().stream()
                 .filter(p -> !p.isEliminated() || (p.getDice() != null && !p.getDice().isEmpty()))
-                .mapToInt(p -> p.getDice() != null ? p.getDice().size() : 0)
+                .mapToInt(Player::getDiceCount)
                 .sum();
         if (totalDice <= 0) {
-            totalDice = (int) game.getPlayers().stream().filter(p -> !p.isEliminated()).count() * 5;
+            totalDice = (int) game.getPlayers().stream().filter(p -> !p.isEliminated()).count()
+                    * game.getStartingDiceCount();
         }
 
         boolean wasTrue = actual >= bidQty;
-        double prior = BinomialProbability.probabilityAtLeastUnconditional(bidQty, totalDice);
+        int faceForPrior = bidFace != null ? bidFace : 1;
+        double pFace = game.getGameMode().wildOnesFor(faceForPrior) ? 2.0 / 6.0 : 1.0 / 6.0;
+        double prior = BinomialProbability.probabilityAtLeastUnconditional(bidQty, totalDice, pFace);
         profiler.recordBidResolved(bidderId, bidderName, human, bidQty,
                 bidFace != null ? bidFace : 1, totalDice, 0, prior, wasTrue);
 
@@ -413,7 +421,7 @@ public class HardAIService {
         int active = (int) game.getPlayers().stream().filter(p -> !p.isEliminated()).count();
         int totalDice = game.getPlayers().stream()
                 .filter(p -> !p.isEliminated())
-                .mapToInt(p -> p.getDice() != null ? p.getDice().size() : 5)
+                .mapToInt(Player::getDiceCount)
                 .sum();
         historyStore.recordRoundStart(game.getId(), game.getRoundNumber(),
                 AdaptiveDecisionEngine.stageKey(active), totalDice);

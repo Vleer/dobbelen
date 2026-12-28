@@ -200,12 +200,18 @@ public class GameService {
     }
 
     public Game createGame(List<String> playerNames) {
+        return createGame(playerNames, GameMode.CLASSIC, GameRules.DEFAULT_DICE_PER_PLAYER);
+    }
+
+    public Game createGame(List<String> playerNames, GameMode gameMode, int startingDiceCount) {
         if (playerNames == null || playerNames.size() < 3) {
             throw new IllegalArgumentException("Game requires at least 3 players");
         }
         if (playerNames.size() > MAX_PLAYERS) {
             throw new IllegalArgumentException("Game supports at most " + MAX_PLAYERS + " players");
         }
+        int diceCount = GameRules.normalizeDicePerPlayer(startingDiceCount);
+        GameMode mode = gameMode != null ? gameMode : GameMode.CLASSIC;
 
         List<Player> players = new ArrayList<>();
         for (int i = 0; i < playerNames.size(); i++) {
@@ -218,10 +224,12 @@ public class GameService {
         }
 
         Game game = new Game(players);
+        game.setGameMode(mode);
+        game.setStartingDiceCount(diceCount);
 
         // Roll initial dice for all players
         for (Player player : game.getPlayers()) {
-            player.rollDice();
+            player.rollDice(diceCount);
         }
 
         games.put(game.getId(), game);
@@ -230,12 +238,19 @@ public class GameService {
     }
 
     public Game createGame(List<CreateGameRequest.PlayerInfo> playerInfos, boolean usePlayerInfo) {
+        return createGame(playerInfos, usePlayerInfo, GameMode.CLASSIC, GameRules.DEFAULT_DICE_PER_PLAYER);
+    }
+
+    public Game createGame(List<CreateGameRequest.PlayerInfo> playerInfos, boolean usePlayerInfo,
+            GameMode gameMode, int startingDiceCount) {
         if (playerInfos == null || playerInfos.size() < 3) {
             throw new IllegalArgumentException("Game requires at least 3 players");
         }
         if (playerInfos.size() > MAX_PLAYERS) {
             throw new IllegalArgumentException("Game supports at most " + MAX_PLAYERS + " players");
         }
+        int diceCount = GameRules.normalizeDicePerPlayer(startingDiceCount);
+        GameMode mode = gameMode != null ? gameMode : GameMode.CLASSIC;
 
         List<Player> players = new ArrayList<>();
         for (int i = 0; i < playerInfos.size(); i++) {
@@ -248,10 +263,12 @@ public class GameService {
         }
 
         Game game = new Game(players);
-        
+        game.setGameMode(mode);
+        game.setStartingDiceCount(diceCount);
+
         // Roll initial dice for all players
         for (Player player : game.getPlayers()) {
-            player.rollDice();
+            player.rollDice(diceCount);
         }
 
         games.put(game.getId(), game);
@@ -297,13 +314,20 @@ public class GameService {
             return; // Don't start new round if game is over
         }
 
+        // Liar's Dice is a single game: hands continue via continueGame(), never rounds.
+        if (game.getGameMode() == GameMode.LIARS_DICE) {
+            System.out.println("Liar's Dice game has no rounds, not starting new round");
+            return;
+        }
+
         System.out.println("Starting new round " + (game.getRoundNumber() + 1) + " for game " + gameId);
 
-        // Round reset: bring everyone back. Elimination is per-round only.
+        // Round reset: bring everyone back with a full set of dice.
+        // Elimination (and dice loss in Mixed) is per-round only.
         game.getEliminatedPlayers().clear();
         for (Player player : game.getPlayers()) {
-            player.reset();
-            player.rollDice();
+            player.resetForRound(game.getStartingDiceCount());
+            player.rollDice(game.getStartingDiceCount());
         }
 
         // Always start the round with the dealer (button already advanced at round end)
@@ -349,9 +373,10 @@ public class GameService {
         }
 
         List<Player> activePlayers = game.getActivePlayers();
-        // No wild cards - only count exact face value matches
+        // Ones are wild only in Liar's Dice (and only towards non-one bids);
+        // Classic/Mixed count exact face matches, as before.
         int actualCount = com.example.backend.model.GameRules.countDiceWithValue(activePlayers,
-                currentBid.getFaceValue(), false);
+                currentBid.getFaceValue(), game.getGameMode().wildOnesFor(currentBid.getFaceValue()));
         
         System.out.println("DOUBT: Player " + doubtingPlayerId + " doubted " +
                 currentBid.getQuantity() + " " + currentBid.getFaceValue() + "s. " +
@@ -373,6 +398,7 @@ public class GameService {
             Player copy = new Player(player.getName());
             copy.setId(player.getId());
             copy.setDice(new ArrayList<>(player.getDice())); // Copy dice values
+            copy.setDiceCount(player.getDiceCount()); // Pool size at reveal (pre-loss)
             copy.setEliminated(player.isEliminated());
             copy.setWinTokens(player.getWinTokens());
             copy.setColor(player.getColor()); // Copy color so it's available even if player leaves
@@ -406,8 +432,9 @@ public class GameService {
         broadcastGameUpdate(gameId); // Broadcast dice reveal
         System.out.println("🎲 DOUBT: Broadcasted game update with showAllDice=true for game " + gameId);
 
-        // Eliminate the player
-        game.eliminatePlayer(eliminatedPlayerId);
+        // Apply the loss: eliminated outright (Classic) or down one die
+        // (Liar's Dice / Mixed, eliminated only when that was the last die).
+        game.applyHandLoss(eliminatedPlayerId);
 
         // Reset the current bid after elimination
         game.setCurrentBid(null);
@@ -489,9 +516,10 @@ public class GameService {
         }
 
         List<Player> activePlayers = game.getActivePlayers();
-        // No wild cards - only count exact face value matches
+        // Ones are wild only in Liar's Dice (and only towards non-one bids);
+        // Classic/Mixed count exact face matches, as before.
         int actualCount = com.example.backend.model.GameRules.countDiceWithValue(activePlayers,
-                currentBid.getFaceValue(), false);
+                currentBid.getFaceValue(), game.getGameMode().wildOnesFor(currentBid.getFaceValue()));
         
         System.out.println("SPOT ON: Player " + spotOnPlayerId + " called spot on for " +
                 currentBid.getQuantity() + " " + currentBid.getFaceValue() + "s. " +
@@ -505,6 +533,7 @@ public class GameService {
                 Player copy = new Player(player.getName());
                 copy.setId(player.getId());
                 copy.setDice(new ArrayList<>(player.getDice())); // Copy dice values
+            copy.setDiceCount(player.getDiceCount()); // Pool size at reveal (pre-loss)
                 copy.setEliminated(player.isEliminated());
                 copy.setWinTokens(player.getWinTokens());
                 copy.setColor(player.getColor()); // Copy color so it's available even if player leaves
@@ -566,6 +595,7 @@ public class GameService {
                 Player copy = new Player(player.getName());
                 copy.setId(player.getId());
                 copy.setDice(new ArrayList<>(player.getDice())); // Copy dice values
+            copy.setDiceCount(player.getDiceCount()); // Pool size at reveal (pre-loss)
                 copy.setEliminated(player.isEliminated());
                 copy.setWinTokens(player.getWinTokens());
                 copy.setColor(player.getColor()); // Copy color so it's available even if player leaves
@@ -599,8 +629,8 @@ public class GameService {
             broadcastGameUpdate(gameId); // Broadcast dice reveal
             System.out.println("🎲 SPOT_ON_WRONG: Broadcasted game update with showAllDice=true for game " + gameId);
 
-            // Spot on is wrong - spot on player is eliminated
-            game.eliminatePlayer(spotOnPlayerId);
+            // Spot on is wrong - spot-on player loses (out, or down one die in dice-loss modes)
+            game.applyHandLoss(spotOnPlayerId);
 
             // Reset the current bid after elimination
             game.setCurrentBid(null);
@@ -676,7 +706,7 @@ public class GameService {
             throw new IllegalArgumentException("Face value must be between 1 and 6");
         }
         int maxPossibleDice = game.getActivePlayers().stream()
-                .mapToInt(p -> p.getDice().size())
+                .mapToInt(Player::getDiceCount)
                 .sum();
         if (quantity < 1 || quantity > maxPossibleDice) {
             throw new IllegalArgumentException("Quantity must be between 1 and " + maxPossibleDice);
@@ -761,14 +791,42 @@ public class GameService {
 
     // Multiplayer methods
     public Game createMultiplayerGame(boolean isPrivate) {
+        return createMultiplayerGame(isPrivate, GameMode.CLASSIC, GameRules.DEFAULT_DICE_PER_PLAYER);
+    }
+
+    public Game createMultiplayerGame(boolean isPrivate, GameMode gameMode, int startingDiceCount) {
         Game game = new Game();
         game.setMultiplayer(true);
         game.setPrivate(isPrivate);
         game.setMaxPlayers(4);
+        game.setGameMode(gameMode);
+        game.setStartingDiceCount(startingDiceCount);
         game.setWaitingForPlayers(true);
         game.setState(GameState.WAITING_FOR_PLAYERS);
         game.setLastHostLobbyPresenceAt(System.currentTimeMillis());
         games.put(game.getId(), game);
+        return game;
+    }
+
+    /**
+     * Host-only: change game mode / starting dice while the lobby is waiting.
+     * Guests see the new settings on the next broadcast.
+     */
+    public Game updateGameSettings(String gameId, String requestingPlayerId,
+            GameMode gameMode, int startingDiceCount) {
+        Game game = getGame(gameId);
+        if (game.getState() != GameState.WAITING_FOR_PLAYERS) {
+            throw new IllegalArgumentException("Can only change game settings in the lobby");
+        }
+        if (!game.isHost(requestingPlayerId)) {
+            throw new IllegalArgumentException("Only the host can change game settings");
+        }
+        game.setGameMode(gameMode);
+        game.setStartingDiceCount(startingDiceCount);
+        for (Player player : game.getPlayers()) {
+            player.setDiceCount(startingDiceCount);
+        }
+        broadcastGameUpdate(gameId);
         return game;
     }
 
@@ -853,6 +911,7 @@ public class GameService {
         System.out.println("Assigning color " + color + " to player " + playerName + " (AI: " + aiType + ")");
 
         Player player = new Player(playerName, color, aiType);
+        player.setDiceCount(game.getStartingDiceCount());
         game.getPlayers().add(player);
         if (game.getPlayers().size() == 1) {
             game.setHostPlayerId(player.getId());
@@ -1332,9 +1391,12 @@ public class GameService {
             return;
         }
         for (Player player : game.getPlayers()) {
-            player.reset();
-            player.rollDice();
+            player.setWinTokens(0);
+            player.resetForRound(game.getStartingDiceCount());
+            player.rollDice(game.getStartingDiceCount());
         }
+        game.setWinner(null);
+        game.setGameWinner(null);
         game.setDealerIndex(0);
         game.setRoundStartDealerIndex(0);
         game.setCurrentPlayerIndex(0);
@@ -1405,6 +1467,13 @@ public class GameService {
      * Sets winner, ROUND_ENDED state, adds win token, and either ends the game or schedules the next round.
      */
     private void finishRoundWithOneWinner(Game game, String gameId, Player roundWinner) {
+        // Liar's Dice: one game only — the last player with dice wins it all, no token.
+        if (game.getGameMode() == GameMode.LIARS_DICE) {
+            game.finishStandaloneGame(roundWinner.getId());
+            System.out.println("Liar's Dice game ended! Winner: " + roundWinner.getName());
+            hardAIService.onGameEnded(game);
+            return;
+        }
         game.setWinner(roundWinner.getId());
         game.setState(GameState.ROUND_ENDED);
         boolean gameEnded = game.addRoundWinner(roundWinner.getId());
@@ -1462,7 +1531,9 @@ public class GameService {
             game.clearCurrentHandBidHistory();
             System.out.println("🔄 CONTINUE: Cleared current hand bid history for new hand");
 
-            // Reroll dice for all remaining active players
+            // Reroll dice for all remaining active players. rollDice() uses each
+            // player's current pool, so dice-loss modes reroll the reduced count
+            // while Classic always rerolls the full starting set.
             for (Player player : game.getActivePlayers()) {
                 player.rollDice();
             }
@@ -1657,7 +1728,8 @@ public class GameService {
                 EasyAIService.AIAction action = easyAIService.generateRandomAction(
                         game.getCurrentBid(),
                         game.getPlayers().size(),
-                        game.getRoundNumber());
+                        game.getRoundNumber(),
+                        game.totalActiveDiceCount());
                 actionType = action.getAction();
                 quantity = action.getQuantity();
                 faceValue = action.getFaceValue();

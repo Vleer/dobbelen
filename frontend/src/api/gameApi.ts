@@ -1,11 +1,12 @@
 import axiosInstance from "./axios";
 import { setPlayerToken } from "../config/playerToken";
-import { 
-  CreateGameRequest, 
-  BidRequest, 
-  ActionRequest, 
+import {
+  CreateGameRequest,
+  BidRequest,
+  ActionRequest,
   ActionResponse,
-  GameResponse
+  GameResponse,
+  GameMode
 } from "../types/game";
 import { normalizeGame } from "../utils/normalizeGame";
 
@@ -71,9 +72,30 @@ export const gameApi = {
     return response.data.map((g) => normalizeGame(g));
   },
 
-  createMultiplayerGame: async (isPrivate: boolean = false): Promise<GameResponse> => {
+  createMultiplayerGame: async (
+    isPrivate: boolean = false,
+    gameMode?: GameMode,
+    startingDiceCount?: number
+  ): Promise<GameResponse> => {
+    const params = new URLSearchParams({ private: String(isPrivate) });
+    if (gameMode) params.set("gameMode", gameMode);
+    if (typeof startingDiceCount === "number") params.set("startingDiceCount", String(startingDiceCount));
     const response = await axiosInstance.post<GameResponse>(
-      `/api/games/multiplayer/create?private=${isPrivate}`
+      `/api/games/multiplayer/create?${params.toString()}`
+    );
+    return normalizeGame(response.data);
+  },
+
+  /** Host-only lobby settings: game mode + starting dice, while waiting for players. */
+  updateGameSettings: async (
+    gameId: string,
+    playerId: string,
+    gameMode: GameMode,
+    startingDiceCount: number
+  ): Promise<GameResponse> => {
+    const response = await axiosInstance.post<GameResponse>(
+      `/api/games/multiplayer/${gameId}/settings`,
+      { playerId, gameMode, startingDiceCount }
     );
     return normalizeGame(response.data);
   },

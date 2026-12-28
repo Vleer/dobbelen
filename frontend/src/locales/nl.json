@@ -189,5 +189,20 @@
   "game.history.bluffsHeldHint": "Keer dat je bod werd betwijfeld en bleef staan (werkelijk aantal minstens je bod).",
   "game.history.bluffsCaughtHint": "Keer dat je bod werd betwijfeld en niet klopte (werkelijk aantal lager dan je bod).",
   "game.history.spotOnsFacedHint": "Keer dat een andere speler spot-on riep op een van jouw boden.",
-  "game.history.eliminationsHint": "Keer dat je uit een hand werd geëlimineerd."
+  "game.history.eliminationsHint": "Keer dat je uit een hand werd geëlimineerd.",
+  "modes.title": "Spelmodus",
+  "modes.dicePerPlayer": "Dobbelstenen per speler",
+  "modes.classic": "Klassiek dobbelen",
+  "modes.classicSub": "Rondes · wie het eerst 7 haalt 🏆",
+  "modes.classicHelp": "Verlies een hand → uit voor deze ronde. De laatste speler die overblijft wint de ronde en krijgt een 🏆-token. Wie het eerst 7 tokens heeft, wint het spel. Dobbelstenen resetten elke ronde.",
+  "modes.liars": "Liar's Dice",
+  "modes.liarsSub": "Verlies een dobbelsteen · laatste wint",
+  "modes.liarsHelp": "Eén enkel spel, geen rondes of tokens. Verlies een hand → verlies 1 dobbelsteen 🎲−1. Bij 0 dobbelstenen ben je eruit. De laatste speler met dobbelstenen wint. Enen zijn wild ⭐ — ze tellen mee voor elk bod.",
+  "modes.mixed": "Mixed",
+  "modes.mixedSub": "Rondes · verlies een dobbelsteen",
+  "modes.mixedHelp": "Dobbelen-rondes en tokens, maar een hand verliezen kost 1 dobbelsteen 🎲−1 in plaats van eruit te liggen — tot je 0 dobbelstenen hebt en de ronde verlaat. De rondewinnaar krijgt een 🏆; wie het eerst 7 heeft, wint. Dobbelstenen resetten elke ronde.",
+  "modes.help": "Hoe deze modus werkt",
+  "game.result.losesDie": "{{playerName}} verliest een dobbelsteen 🎲−1",
+  "game.result.outOfDice": "{{playerName}} is door zijn dobbelstenen heen!",
+  "lobby.addAi": "AI toevoegen"
 }

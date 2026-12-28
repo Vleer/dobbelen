@@ -25,6 +25,9 @@ public class GameResponse {
     @JsonProperty("isPrivate")
     private boolean isPrivate;
     private int maxPlayers;
+    /** "CLASSIC", "LIARS_DICE" or "MIXED". */
+    private String gameMode;
+    private int startingDiceCount;
     @JsonProperty("isWaitingForPlayers")
     private boolean isWaitingForPlayers;
     private boolean showAllDice;
@@ -96,6 +99,8 @@ public class GameResponse {
         this.isMultiplayer = game.isMultiplayer();
         this.isPrivate = game.isPrivate();
         this.maxPlayers = game.getMaxPlayers();
+        this.gameMode = game.getGameMode().name();
+        this.startingDiceCount = game.getStartingDiceCount();
         this.isWaitingForPlayers = game.isWaitingForPlayers();
         this.showAllDice = game.isShowAllDice();
         this.previousRoundPlayers = game.getPreviousRoundPlayers().stream()
@@ -211,6 +216,12 @@ public class GameResponse {
     public void setMaxPlayers(int maxPlayers) {
         this.maxPlayers = maxPlayers;
     }
+
+    public String getGameMode() { return gameMode; }
+    public void setGameMode(String gameMode) { this.gameMode = gameMode; }
+
+    public int getStartingDiceCount() { return startingDiceCount; }
+    public void setStartingDiceCount(int startingDiceCount) { this.startingDiceCount = startingDiceCount; }
 
     public boolean isWaitingForPlayers() {
         return isWaitingForPlayers;
@@ -379,7 +390,9 @@ public class GameResponse {
         public PlayerInfo(Player player) {
             this.id = player.getId();
             this.name = player.getName();
-            this.diceCount = player.getDice().size();
+            // Authoritative pool size (dice-loss modes shrink it while the
+            // revealed dice list still shows the hand that was just played).
+            this.diceCount = player.getDiceCount();
             this.isEliminated = player.isEliminated();
             this.dice = new ArrayList<>(player.getDice());
             this.winTokens = player.getWinTokens();

@@ -46,11 +46,15 @@ public class GameController {
     public ResponseEntity<GameResponse> createGame(@RequestBody CreateGameRequest request) {
         try {
             Game game;
+            com.example.backend.model.GameMode mode =
+                    com.example.backend.model.GameMode.fromString(request.getGameMode());
+            int diceCount = com.example.backend.model.GameRules.normalizeDicePerPlayer(
+                    request.getStartingDiceCount());
             // Support both old format (playerNames) and new format (players with AI info)
             if (request.getPlayers() != null && !request.getPlayers().isEmpty()) {
-                game = gameService.createGame(request.getPlayers(), true);
+                game = gameService.createGame(request.getPlayers(), true, mode, diceCount);
             } else {
-                game = gameService.createGame(request.getPlayerNames());
+                game = gameService.createGame(request.getPlayerNames(), mode, diceCount);
             }
             GameResponse response = new GameResponse(game);
             return ResponseEntity.status(HttpStatus.CREATED).body(response);
@@ -117,10 +121,16 @@ public class GameController {
         try {
             authenticate(gameService.getGame(gameId), request.getPlayerId(), token);
             GameService.GameResult result = gameService.processDoubt(gameId, request.getPlayerId());
-            String message = result.getEliminatedPlayerId() != null
-                    ? String.format("Player eliminated! Actual count: %d, Bid: %d", result.getActualCount(),
-                            result.getBidQuantity())
-                    : "Doubt processed";
+            boolean loserEliminated = result.getEliminatedPlayerId() != null
+                    && result.getGame().getPlayers().stream()
+                            .anyMatch(p -> p.getId().equals(result.getEliminatedPlayerId()) && p.isEliminated());
+            String message = result.getEliminatedPlayerId() == null
+                    ? "Doubt processed"
+                    : loserEliminated
+                            ? String.format("Player eliminated! Actual count: %d, Bid: %d", result.getActualCount(),
+                                    result.getBidQuantity())
+                            : String.format("Player loses a die! Actual count: %d, Bid: %d", result.getActualCount(),
+                                    result.getBidQuantity());
             ActionResponse response = new ActionResponse(result.getGame(), message, result.getEliminatedPlayerId(),
                     result.getActualCount(), result.getBidQuantity());
             return ResponseEntity.ok(response);
@@ -136,8 +146,8 @@ public class GameController {
             authenticate(gameService.getGame(gameId), request.getPlayerId(), token);
             GameService.GameResult result = gameService.processSpotOn(gameId, request.getPlayerId());
             String message = result.getGame().getWinner() != null ? "Spot On correct! Round won!"
-                    : String.format("Spot On incorrect! Actual count: %d, Bid: %d", result.getActualCount(),
-                            result.getBidQuantity());
+                    : String.format("Spot On incorrect, player loses! Actual count: %d, Bid: %d",
+                            result.getActualCount(), result.getBidQuantity());
             ActionResponse response = new ActionResponse(result.getGame(), message, result.getEliminatedPlayerId(),
                     result.getActualCount(), result.getBidQuantity());
             return ResponseEntity.ok(response);
@@ -186,12 +196,32 @@ public class GameController {
 
     @PostMapping("/multiplayer/create")
     public ResponseEntity<GameResponse> createMultiplayerGame(
-            @RequestParam(value = "private", required = false, defaultValue = "false") boolean isPrivate) {
+            @RequestParam(value = "private", required = false, defaultValue = "false") boolean isPrivate,
+            @RequestParam(value = "gameMode", required = false) String gameMode,
+            @RequestParam(value = "startingDiceCount", required = false) Integer startingDiceCount) {
         try {
-            Game game = gameService.createMultiplayerGame(isPrivate);
+            Game game = gameService.createMultiplayerGame(isPrivate,
+                    com.example.backend.model.GameMode.fromString(gameMode),
+                    com.example.backend.model.GameRules.normalizeDicePerPlayer(startingDiceCount));
             GameResponse response = new GameResponse(game);
             return ResponseEntity.ok(response);
         } catch (Exception e) {
+            return ResponseEntity.badRequest().build();
+        }
+    }
+
+    /** Host-only: update game mode / starting dice while waiting in the lobby. */
+    @PostMapping("/multiplayer/{gameId}/settings")
+    public ResponseEntity<GameResponse> updateGameSettings(@PathVariable String gameId,
+            @RequestBody GameSettingsRequest request,
+            @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
+        try {
+            authenticate(gameService.getGame(gameId), request.getPlayerId(), token);
+            Game game = gameService.updateGameSettings(gameId, request.getPlayerId(),
+                    com.example.backend.model.GameMode.fromString(request.getGameMode()),
+                    com.example.backend.model.GameRules.normalizeDicePerPlayer(request.getStartingDiceCount()));
+            return ResponseEntity.ok(new GameResponse(game));
+        } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().build();
         }
     }

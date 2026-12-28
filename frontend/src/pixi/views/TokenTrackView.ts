@@ -140,9 +140,19 @@ export class TokenTrackView extends Container {
     players: Player[],
     palette: Palette,
     animate: boolean,
-    manager: TweenManager | null
+    manager: TweenManager | null,
+    showTrack = true
   ) {
     this.palette = palette;
+    if (!showTrack) {
+      // Liar's Dice has no tokens: hide the track and take no layout space.
+      this.content.visible = false;
+      this.rowsCount = 0;
+      this.structuralKey = '';
+      this.prevTokens = tokens;
+      return;
+    }
+    this.content.visible = true;
     const overtimeCount = getOvertimeSlotCount(players);
     const overtimeRows: { start: number; count: number }[] = [];
     for (let start = 0; start < overtimeCount; start += BASE_POINTS_TO_WIN) {

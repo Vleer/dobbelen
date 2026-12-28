@@ -328,8 +328,13 @@ export class ResultPanelView extends Container {
       banners
         .roundRect(-W / 2 + 2, 2, W - 4, Math.max(8, elimH * 0.45), Math.max(4, r - 2))
         .fill({ color: 0xffffff, alpha: p.isLight ? 0.12 : 0.055 });
+      const diceLossMode = g.gameMode === 'LIARS_DICE' || g.gameMode === 'MIXED';
       const elimText = new Text({
-        text: t('game.result.isEliminated', { playerName: eliminatedPlayer.name }),
+        text: diceLossMode
+          ? eliminatedPlayer.eliminated
+            ? t('game.result.outOfDice', { playerName: eliminatedPlayer.name })
+            : t('game.result.losesDie', { playerName: eliminatedPlayer.name })
+          : t('game.result.isEliminated', { playerName: eliminatedPlayer.name }),
         style: {
           fontFamily: UI_FONT,
           fontSize: compact ? 15.5 : 18.5,

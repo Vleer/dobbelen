@@ -3,6 +3,25 @@ package com.example.backend.model;
 import java.util.List;
 
 public class GameRules {
+    /** Smallest selectable starting dice per player. */
+    public static final int MIN_DICE_PER_PLAYER = 3;
+    /** Largest selectable starting dice per player. */
+    public static final int MAX_DICE_PER_PLAYER = 6;
+    /** Starting dice per player when none is selected (legacy default). */
+    public static final int DEFAULT_DICE_PER_PLAYER = 5;
+
+    /** Validate/normalize a requested starting dice count; {@code null} means the default. */
+    public static int normalizeDicePerPlayer(Integer requested) {
+        if (requested == null) {
+            return DEFAULT_DICE_PER_PLAYER;
+        }
+        if (requested < MIN_DICE_PER_PLAYER || requested > MAX_DICE_PER_PLAYER) {
+            throw new IllegalArgumentException("Dice per player must be between "
+                    + MIN_DICE_PER_PLAYER + " and " + MAX_DICE_PER_PLAYER + ": " + requested);
+        }
+        return requested;
+    }
+
     /** First row of score pips / normal race target. */
     public static final int BASE_POINTS_TO_WIN = 7;
     /** Tokens at which a player is at matchpoint (one away from base win). */

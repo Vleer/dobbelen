@@ -19,6 +19,8 @@ export interface PodState {
   previousBid: Bid | null;
   players: Player[];
   palette: Palette;
+  /** False in Liar's Dice (no tokens) — hides the token track. */
+  showTokenTrack?: boolean;
 }
 
 type DiceMode = 'instant' | 'reveal' | 'roll' | 'reset';
@@ -730,7 +732,8 @@ export class PlayerPod extends Container {
       state.players,
       p,
       this.animateTokens && isPixiAnimationsEnabled(),
-      this.manager
+      this.manager,
+      state.showTokenTrack !== false
     );
     this.animateTokens = true;
     this.positionTrack();

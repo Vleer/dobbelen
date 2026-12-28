@@ -3,9 +3,11 @@ import { sanitizeUsername, MAX_USERNAME_LENGTH } from '../utils/username';
 import { audioService } from '../services/audioService';
 import { playHoverPop } from '../utils/hoverPop';
 import DiceSVG from './DiceSVG';
+import GameModeSelector from './GameModeSelector';
+import type { GameMode } from '../types/game';
 
 interface GameSetupProps {
-  onCreateGame: (playerNames: string[], username: string) => void;
+  onCreateGame: (playerNames: string[], username: string, gameMode: GameMode, diceCount: number) => void;
   onMultiplayer: () => void;
   isLoading: boolean;
   error: string;
@@ -28,6 +30,8 @@ const GameSetup: React.FC<GameSetupProps> = ({ onCreateGame, onMultiplayer, isLo
   const [newPlayerName, setNewPlayerName] = useState('');
   const [aiCount, setAiCount] = useState(2);
   const [aiDifficulty, setAiDifficulty] = useState<'easy' | 'medium' | 'hard'>('easy');
+  const [gameMode, setGameMode] = useState<GameMode>('CLASSIC');
+  const [diceCount, setDiceCount] = useState(5);
 
   // Get a random Dutch name
   const getRandomDutchName = () => {
@@ -86,7 +90,7 @@ const GameSetup: React.FC<GameSetupProps> = ({ onCreateGame, onMultiplayer, isLo
     if (playerNames.length >= 1 && username.trim()) {
       // Add the human player to the list with AI opponents
       const finalPlayerNames = [username.trim(), ...playerNames];
-      onCreateGame(finalPlayerNames, username.trim());
+      onCreateGame(finalPlayerNames, username.trim(), gameMode, diceCount);
     }
   };
 
@@ -155,6 +159,19 @@ const GameSetup: React.FC<GameSetupProps> = ({ onCreateGame, onMultiplayer, isLo
               maxLength={MAX_USERNAME_LENGTH}
               required
             />
+          </div>
+
+          {/* Game Mode (above the Add AI section) */}
+          <GameModeSelector
+            gameMode={gameMode}
+            diceCount={diceCount}
+            onGameModeChange={setGameMode}
+            onDiceCountChange={setDiceCount}
+          />
+
+          {/* Add AI section */}
+          <div className="space-y-1.5 pt-1">
+            <span className="lobby-section-title block">Add AI</span>
           </div>
 
           {/* AI Difficulty Selector */}
@@ -253,8 +270,10 @@ const GameSetup: React.FC<GameSetupProps> = ({ onCreateGame, onMultiplayer, isLo
         </form>
 
         <div className="mt-4 text-xs md:text-sm text-center space-y-0.5" style={{ color: 'var(--game-text-muted)' }}>
-          <p>Each player starts with 5 dice.</p>
-          <p>Take turns bidding, doubting, or calling spot-on!</p>
+          <p>Each player starts with {diceCount} dice.</p>
+          {gameMode === 'LIARS_DICE' && <p>Lose a hand, lose a die — last player with dice wins. Ones are wild!</p>}
+          {gameMode === 'MIXED' && <p>Rounds to 7 tokens, but losing a hand costs a die.</p>}
+          {gameMode === 'CLASSIC' && <p>Take turns bidding, doubting, or calling spot-on!</p>}
         </div>
 
         <div className="mt-3 pt-3 border-t" style={{ borderColor: 'var(--game-border)' }}>

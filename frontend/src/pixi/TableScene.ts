@@ -12,7 +12,7 @@ import {
 } from 'pixi.js';
 import type { Game, Player } from '../types/game';
 import type { SceneUpdate } from './types';
-import { opponentsInTurnOrder, revealedDiceFor } from './types';
+import { opponentsInTurnOrder, revealedDiceFor, totalDiceInPlay } from './types';
 import type { Palette } from './theme';
 import { darken, lighten, mixColor, playerColor, resolvePalette } from './theme';
 import { clamp, damp, easing, TweenManager } from './anim';
@@ -660,6 +660,7 @@ export class TableScene {
         previousBid: prevBid,
         players: game.players,
         palette: this.palette,
+        showTokenTrack: game.gameMode !== 'LIARS_DICE',
       });
     }
   }
@@ -961,6 +962,7 @@ export class TableScene {
           disabled: u.disabled,
           currentBid: game.currentBid,
           localPlayerId: localId,
+          maxQuantity: totalDiceInPlay(game),
           compact: compactSel,
         });
         selH = this.selectorView.height;
@@ -990,6 +992,7 @@ export class TableScene {
           disabled: u.disabled,
           currentBid: game.currentBid,
           localPlayerId: localId,
+          maxQuantity: totalDiceInPlay(game),
           compact: true,
         });
         selH = this.selectorView.height;
@@ -1046,6 +1049,7 @@ export class TableScene {
           disabled: u.disabled,
           currentBid: game.currentBid,
           localPlayerId: localId,
+          maxQuantity: totalDiceInPlay(game),
           compact: true,
         });
         selH = this.selectorView.height;

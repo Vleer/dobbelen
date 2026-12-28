@@ -10,6 +10,13 @@ public class Player {
     private String id;
     private String name;
     private List<Integer> dice;
+    /**
+     * How many dice this player currently holds. Authoritative pool size in
+     * dice-loss modes (Liar's Dice / Mixed), where it shrinks as hands are lost
+     * while the revealed dice list may still show the previous hand. While a
+     * player is active and has been rolled it matches {@code dice.size()}.
+     */
+    private int diceCount;
     private boolean isEliminated;
     private int winTokens;
     private String color; // Player color
@@ -32,6 +39,7 @@ public class Player {
     public Player() {
         this.id = UUID.randomUUID().toString();
         this.dice = new ArrayList<>();
+        this.diceCount = GameRules.DEFAULT_DICE_PER_PLAYER;
         this.isEliminated = false;
         this.winTokens = 0;
         this.color = "blue";  // Default color
@@ -85,19 +93,63 @@ public class Player {
     }
 
     public void rollDice() {
+        rollDice(getDiceCount());
+    }
+
+    public void rollDice(int count) {
         dice.clear();
-        for (int i = 0; i < 5; i++) {
+        this.diceCount = Math.max(0, count);
+        for (int i = 0; i < this.diceCount; i++) {
             dice.add((int) (Math.random() * 6) + 1);
         }
     }
 
+    /**
+     * Current dice pool size. Falls back to the rolled dice when the pool was
+     * never set on lightweight copies (e.g. previous-hand snapshots built via
+     * {@link #setDice}), so callers always see a sane count for active players.
+     */
+    public int getDiceCount() {
+        if (!isEliminated && diceCount == 0 && dice != null && !dice.isEmpty()) {
+            return dice.size();
+        }
+        return diceCount;
+    }
+
+    public void setDiceCount(int diceCount) {
+        this.diceCount = Math.max(0, diceCount);
+    }
+
+    /**
+     * Lose one die (Liar's Dice / Mixed hand loss). Only the pool size drops;
+     * the currently revealed dice stay visible until the next roll. Returns
+     * true when that was the last die and the player is thereby eliminated.
+     */
+    public boolean loseOneDie() {
+        int next = Math.max(0, getDiceCount() - 1);
+        this.diceCount = next;
+        if (next == 0) {
+            eliminate();
+            return true;
+        }
+        return false;
+    }
+
     public void eliminate() {
         this.isEliminated = true;
+        this.diceCount = 0;
         this.dice.clear(); // Clear dice when eliminated
     }
 
     public void reset() {
         this.isEliminated = false;
+        this.dice.clear();
+    }
+
+    /** Start-of-round/game reset: back in, holding {@code startingDiceCount} dice. */
+    public void resetForRound(int startingDiceCount) {
+        this.isEliminated = false;
+        this.diceCount = Math.max(0, startingDiceCount);
         this.dice.clear();
     }
 
@@ -116,7 +168,12 @@ public class Player {
     public void setColor(String color) { this.color = color; }
 
     public List<Integer> getDice() { return dice; }
-    public void setDice(List<Integer> dice) { this.dice = dice; }
+    public void setDice(List<Integer> dice) {
+        this.dice = dice;
+        // Keep the pool size in step for freshly built copies/snapshots. Callers
+        // applying a hand loss use loseOneDie()/setDiceCount() explicitly instead.
+        this.diceCount = dice == null ? 0 : dice.size();
+    }
 
     public boolean isEliminated() { return isEliminated; }
     public void setEliminated(boolean eliminated) { isEliminated = eliminated; }

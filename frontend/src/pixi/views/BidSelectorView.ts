@@ -60,6 +60,8 @@ export interface BidSelectorState {
   currentBid: Bid | null;
   localPlayerId: string;
   compact: boolean;
+  /** Dice actually in play — bids may not exceed this. Defaults to uncapped-ish 48. */
+  maxQuantity?: number;
 }
 
 export interface BidSelectorCallbacks {
@@ -128,7 +130,7 @@ export class BidSelectorView extends Container {
   updateState(state: BidSelectorState) {
     this.state = state;
     this.palette = state.palette;
-    const { quantities } = displayedQuantities(state.currentBid, this.expanded);
+    const { quantities } = displayedQuantities(state.currentBid, this.expanded, state.maxQuantity);
     const rowCount = Math.max(1, quantities.length);
     const metrics = measureBidSelector(state.width, state.canBid, rowCount, state.compact);
     const disabledKey = state.disabled ? 'd' : 'e';
@@ -156,6 +158,7 @@ export class BidSelectorView extends Container {
       p.isLight ? 1 : 0,
       state.t('game.doubt'),
       state.t('game.spotOn'),
+      state.maxQuantity ?? 48,
     ].join('|');
     this.metrics = metrics;
     if (sig === this.signature) {
@@ -281,7 +284,7 @@ export class BidSelectorView extends Container {
     const doubtDisabled = st.disabled || noBid || isOwnBid;
     const spotDisabled = st.disabled || noBid;
 
-    const { valid } = displayedQuantities(st.currentBid, this.expanded);
+    const { valid } = displayedQuantities(st.currentBid, this.expanded, st.maxQuantity);
     const validSet = new Set(valid.map((b) => `${b.quantity}:${b.faceValue}`));
     const validFaces = new Set(valid.map((b) => b.faceValue));
     const canBidNow = st.canBid && !st.disabled;

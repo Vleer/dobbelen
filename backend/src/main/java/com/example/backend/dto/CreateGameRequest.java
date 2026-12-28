@@ -5,6 +5,10 @@ import java.util.List;
 public class CreateGameRequest {
     private List<String> playerNames; // Legacy support
     private List<PlayerInfo> players; // New format with AI support
+    /** "CLASSIC", "LIARS_DICE" or "MIXED"; absent means CLASSIC. */
+    private String gameMode;
+    /** Starting dice per player (3–6); absent means 5. */
+    private Integer startingDiceCount;
 
     public static class PlayerInfo {
         private String name;
@@ -39,4 +43,10 @@ public class CreateGameRequest {
 
     public List<PlayerInfo> getPlayers() { return players; }
     public void setPlayers(List<PlayerInfo> players) { this.players = players; }
+
+    public String getGameMode() { return gameMode; }
+    public void setGameMode(String gameMode) { this.gameMode = gameMode; }
+
+    public Integer getStartingDiceCount() { return startingDiceCount; }
+    public void setStartingDiceCount(Integer startingDiceCount) { this.startingDiceCount = startingDiceCount; }
 }

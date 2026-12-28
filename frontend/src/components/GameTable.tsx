@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Game, Player, CreateGameRequest } from '../types/game';
+import { Game, Player, CreateGameRequest, GameMode } from '../types/game';
 import { gameApi } from '../api/gameApi';
 import { aiService } from '../services/aiService';
 import { webSocketService } from '../services/websocketService';
@@ -796,11 +796,11 @@ const GameTable: React.FC<GameTableProps> = ({
     }
   }, [game, lastTrackedAction]);
 
-  const createGame = async (playerNames: string[], userUsername: string) => {
+  const createGame = async (playerNames: string[], userUsername: string, gameMode: GameMode = 'CLASSIC', diceCount = 5) => {
     setIsLoading(true);
     setError("");
     try {
-      const request: CreateGameRequest = { playerNames };
+      const request: CreateGameRequest = { playerNames, gameMode, startingDiceCount: diceCount };
       const gameResponse = await gameApi.createGame(request);
       setGame(withStableMultiplayerFlag(gameResponse));
 

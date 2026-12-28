@@ -1126,9 +1126,13 @@ const HistoryPanel: React.FC<HistoryPanelProps> = ({
                   }}
                 >
                   <span aria-hidden>💔</span>
-                  {t('game.result.isEliminated', {
-                    playerName: lastEliminatedPlayer.name,
-                  })}
+                  {(game.gameMode === 'LIARS_DICE' || game.gameMode === 'MIXED')
+                    ? lastEliminatedPlayer.eliminated
+                      ? t('game.result.outOfDice', { playerName: lastEliminatedPlayer.name })
+                      : t('game.result.losesDie', { playerName: lastEliminatedPlayer.name })
+                    : t('game.result.isEliminated', {
+                        playerName: lastEliminatedPlayer.name,
+                      })}
                 </div>
               )}
               {lastWinnerPlayer && (

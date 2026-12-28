@@ -127,10 +127,21 @@ public class EasyAIService {
      * Generate a random AI action based on the current game state
      */
     public AIAction generateRandomAction(Bid currentBid, int totalPlayers, int roundNumber) {
+        // Legacy default: assume the classic 5 dice per player.
+        return generateRandomAction(currentBid, totalPlayers, roundNumber, totalPlayers * 5);
+    }
+
+    /**
+     * Mode-aware variant: {@code totalDice} is the dice actually in play right
+     * now (sum of active players' pools — shrinks in Liar's Dice / Mixed and
+     * differs from players × 5 when a different dice count was selected).
+     */
+    public AIAction generateRandomAction(Bid currentBid, int totalPlayers, int roundNumber, int totalDice) {
+        int maxQuantity = Math.max(1, totalDice);
         // If no current bid, must bid (start of round)
         if (currentBid == null) {
             System.out.println("AI starting new round (" + roundNumber + "), generating first bid");
-            return generateBidAction(null);
+            return generateBidAction(null, maxQuantity);
         }
         
         // Calculate doubt probability using the formula: (1 / number of players) * 0.3 * amount^1.5
@@ -146,17 +157,19 @@ public class EasyAIService {
         } else if (random < doubtProbability + spotOnProbability) {
             return new AIAction("spotOn");
         } else {
-            return generateBidAction(currentBid);
+            return generateBidAction(currentBid, maxQuantity);
         }
     }
-    
+
     /**
-     * Generate a bid action (either first bid or raise)
+     * Generate a bid action (either first bid or raise), never bidding more
+     * than the dice in play. When no legal raise fits under the cap, doubt
+     * instead (a raise already at the maximum cannot be topped).
      */
-    private AIAction generateBidAction(Bid currentBid) {
+    private AIAction generateBidAction(Bid currentBid, int maxQuantity) {
         if (currentBid == null) {
-            // First bid - start with 1 or 2 of any value
-            int quantity = Math.random() < 0.5 ? 1 : 2;
+            // First bid - start with 1 or 2 of any value (capped by dice in play)
+            int quantity = Math.min(maxQuantity, Math.random() < 0.5 ? 1 : 2);
             int faceValue = (int) (Math.random() * 6) + 1;
             System.out.println("AI first bid: " + quantity + " of " + faceValue + "s");
             return new AIAction("bid", quantity, faceValue);
@@ -187,7 +200,18 @@ public class EasyAIService {
         
         System.out.println(String.format("AI bid strategy: current=%d of %ds, new=%d of %ds",
             currentQuantity, currentFaceValue, newQuantity, newFaceValue));
-        
+
+        // Never bid above the dice in play; at the cap there is no legal raise left.
+        if (newQuantity > maxQuantity
+                || (newQuantity == currentQuantity && newFaceValue <= currentFaceValue)) {
+            if (currentQuantity < maxQuantity) {
+                newQuantity = currentQuantity + 1;
+                newFaceValue = currentFaceValue;
+            } else {
+                return new AIAction("doubt");
+            }
+        }
+
         return new AIAction("bid", newQuantity, newFaceValue);
     }
     

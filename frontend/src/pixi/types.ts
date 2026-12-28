@@ -39,10 +39,20 @@ export function opponentsInTurnOrder(game: Game, localPlayerId: string): Player[
   return out;
 }
 
-export function validBidsFor(currentBid: Bid | null): { quantity: number; faceValue: number }[] {
+export function totalDiceInPlay(game: Game): number {
+  return game.players
+    .filter((p) => !p.eliminated)
+    .reduce((sum, p) => sum + (p.diceCount || 0), 0);
+}
+
+export function validBidsFor(
+  currentBid: Bid | null,
+  maxQuantity = 48
+): { quantity: number; faceValue: number }[] {
+  const cap = Math.max(1, maxQuantity);
   if (!currentBid) {
     const out: { quantity: number; faceValue: number }[] = [];
-    for (let quantity = 1; quantity <= 4; quantity++) {
+    for (let quantity = 1; quantity <= Math.min(4, cap); quantity++) {
       for (let faceValue = 1; faceValue <= 6; faceValue++) {
         out.push({ quantity, faceValue });
       }
@@ -54,16 +64,16 @@ export function validBidsFor(currentBid: Bid | null): { quantity: number; faceVa
   const currentQuantity = currentBid.quantity;
   const currentFaceValue = currentBid.faceValue;
 
-  for (let q = currentQuantity + 1; q <= Math.min(currentQuantity + 3, 20); q++) {
+  for (let q = currentQuantity + 1; q <= Math.min(currentQuantity + 3, cap); q++) {
     out.push({ quantity: q, faceValue: currentFaceValue });
   }
   for (let f = currentFaceValue + 1; f <= 6; f++) {
-    for (let q = currentQuantity; q <= Math.min(currentQuantity + 3, 20); q++) {
+    for (let q = currentQuantity; q <= Math.min(currentQuantity + 3, cap); q++) {
       out.push({ quantity: q, faceValue: f });
     }
   }
   for (let f = 1; f < currentFaceValue; f++) {
-    for (let q = currentQuantity + 1; q <= Math.min(currentQuantity + 3, 20); q++) {
+    for (let q = currentQuantity + 1; q <= Math.min(currentQuantity + 3, cap); q++) {
       out.push({ quantity: q, faceValue: f });
     }
   }
@@ -72,9 +82,10 @@ export function validBidsFor(currentBid: Bid | null): { quantity: number; faceVa
 
 export function displayedQuantities(
   currentBid: Bid | null,
-  expanded: boolean
+  expanded: boolean,
+  maxQuantity = 48
 ): { quantities: number[]; valid: { quantity: number; faceValue: number }[] } {
-  const valid = validBidsFor(currentBid);
+  const valid = validBidsFor(currentBid, maxQuantity);
   const unique = Array.from(new Set(valid.map((b) => b.quantity))).sort((a, b) => b - a);
   const quantities = expanded ? unique.slice(-4) : unique.slice(-2);
   return { quantities, valid };

@@ -129,6 +129,9 @@ const InstructionsWindow: React.FC<InstructionsWindowProps> = ({ isOpen, onClose
             <li>{t('instructions.doubt')}</li>
             <li>{t('instructions.spotOn')}</li>
             <li>{t('instructions.winRound')}</li>
+            <li>{t('modes.classicHelp')}</li>
+            <li>{t('modes.liarsHelp')}</li>
+            <li>{t('modes.mixedHelp')}</li>
           </ul>
         </div>
       </div>

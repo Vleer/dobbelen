@@ -1,3 +1,6 @@
+/** CLASSIC = Dobbelen token race · LIARS_DICE = lose-a-die single game · MIXED = token race with dice loss. */
+export type GameMode = 'CLASSIC' | 'LIARS_DICE' | 'MIXED';
+
 export interface Player {
   id: string;
   name: string;
@@ -40,6 +43,8 @@ export interface Game {
   isMultiplayer: boolean;
   isPrivate?: boolean;
   maxPlayers: number;
+  gameMode?: GameMode;
+  startingDiceCount?: number;
   isWaitingForPlayers: boolean;
   showAllDice: boolean;
   canContinue: boolean;
@@ -61,6 +66,8 @@ export interface Game {
 
 export interface CreateGameRequest {
   playerNames: string[];
+  gameMode?: GameMode;
+  startingDiceCount?: number;
 }
 
 export interface JoinGameRequest {
@@ -104,6 +111,8 @@ export interface GameResponse {
   isMultiplayer: boolean;
   isPrivate?: boolean;
   maxPlayers: number;
+  gameMode?: GameMode;
+  startingDiceCount?: number;
   isWaitingForPlayers: boolean;
   showAllDice: boolean;
   canContinue: boolean;

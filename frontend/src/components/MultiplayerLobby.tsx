@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
-import { Game } from '../types/game';
+import { Game, GameMode } from '../types/game';
 import { gameApi } from '../api/gameApi';
 import { useLanguage } from '../contexts/LanguageContext';
 import { aiService } from '../services/aiService';
@@ -7,6 +7,7 @@ import { sanitizeUsername, MAX_USERNAME_LENGTH } from '../utils/username';
 import { getSessionLikeStorage } from '../config/storage';
 import useWindowSize from '../utils/useWindowSize';
 import DiceSVG from './DiceSVG';
+import GameModeSelector from './GameModeSelector';
 import { getPlayerColorFromString } from '../utils/playerColors';
 
 interface MultiplayerLobbyProps {
@@ -46,6 +47,8 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
   const [hasJoined, setHasJoined] = useState(false);
   const [isInitialized, setIsInitialized] = useState(false);
   const [isPrivateGame, setIsPrivateGame] = useState(false);
+  const [lobbyGameMode, setLobbyGameMode] = useState<GameMode>('CLASSIC');
+  const [lobbyDiceCount, setLobbyDiceCount] = useState(5);
   const [minitutorialEnabled, setMinitutorialEnabled] = useState(() => localStorage.getItem('minitutorial_enabled') === 'true');
   const [lobbyGames, setLobbyGames] = useState<Game[]>([]);
   const [lobbyExpanded, setLobbyExpanded] = useState(false);
@@ -394,7 +397,7 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
       setError("");
 
       console.log("Creating multiplayer game...");
-      const gameResponse = await gameApi.createMultiplayerGame(isPrivateGame);
+      const gameResponse = await gameApi.createMultiplayerGame(isPrivateGame, lobbyGameMode, lobbyDiceCount);
       console.log("Game created successfully:", gameResponse);
 
       // Add the host (creator) to the game
@@ -528,6 +531,18 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
     } catch (err: any) {
       console.error("Error removing AI player:", err);
       setError(t("errors.failedToRemove") || "Failed to remove AI player");
+    }
+  };
+
+  /** Host changes the mode/dice in the joined lobby (above the Add AI section). */
+  const updateLobbyGameSettings = async (mode: GameMode, diceCount: number) => {
+    if (!game || !isHost || !myPlayerId) return;
+    try {
+      const updatedGame = await gameApi.updateGameSettings(game.id, myPlayerId, mode, diceCount);
+      setGame(updatedGame);
+    } catch (err: any) {
+      console.error("Error updating game settings:", err);
+      setError(err.response?.data?.message || err.message || "Failed to update game mode");
     }
   };
 
@@ -757,6 +772,14 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
               </div>
             </div>
 
+            {/* Game Mode (chosen by the host when creating the game) */}
+            <GameModeSelector
+              gameMode={lobbyGameMode}
+              diceCount={lobbyDiceCount}
+              onGameModeChange={setLobbyGameMode}
+              onDiceCountChange={setLobbyDiceCount}
+            />
+
             {/* Private game checkbox + Mini tutorial checkbox + New Game */}
             <div className="space-y-2">
               <div className="lobby-card flex items-center justify-center gap-4 px-3 py-1.5">
@@ -890,6 +913,10 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                                 <span className="flex-1 min-w-0" />
                               )}
                               <span className="lobby-chip shrink-0" style={{ color: 'var(--game-highlight)' }}>
+                                {g.gameMode === 'LIARS_DICE' ? '🎲 Liar' : g.gameMode === 'MIXED' ? '🔀 Mixed' : '🏆 Classic'}
+                                {' · 🎲'}{(g.startingDiceCount ?? 5)}
+                              </span>
+                              <span className="lobby-chip shrink-0" style={{ color: 'var(--game-highlight)' }}>
                                 {g.players?.length ?? 0}/{g.maxPlayers ?? MAX_PLAYERS_PER_GAME}
                               </span>
                             </button>
@@ -998,6 +1025,14 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                 </div>
               </div>
             </div>
+
+            {!isHost && (
+              <GameModeSelector
+                gameMode={game.gameMode ?? 'CLASSIC'}
+                diceCount={game.startingDiceCount ?? 5}
+                disabled
+              />
+            )}
 
             <div className="lobby-card px-2.5 py-2 md:p-3">
               <div className="flex items-center justify-between gap-2 mb-1.5">
@@ -1128,12 +1163,20 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
             {isHost && (
               <div className="space-y-1.5 min-w-0">
               <div className="space-y-1.5">
+                {/* Game Mode section — above the Add AI section */}
+                <GameModeSelector
+                  gameMode={game.gameMode ?? 'CLASSIC'}
+                  diceCount={game.startingDiceCount ?? 5}
+                  onGameModeChange={(mode) => updateLobbyGameSettings(mode, game.startingDiceCount ?? 5)}
+                  onDiceCountChange={(count) => updateLobbyGameSettings(game.gameMode ?? 'CLASSIC', count)}
+                />
                 <button
                   onClick={copyGameLink}
                   className="lobby-btn interactive-press w-full px-3 md:px-4 text-sm md:text-base"
                 >
                   📋 {t("lobby.clickToCopyLink")}
                 </button>
+                <span className="lobby-section-title block pt-1">{t("lobby.addAi")}</span>
                 <div className="grid grid-cols-3 gap-2">
                   <button
                     onClick={() => addAIPlayer("easy")}

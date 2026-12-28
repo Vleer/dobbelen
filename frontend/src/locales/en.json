@@ -187,5 +187,20 @@
   "game.history.bluffsHeldHint": "Times your bid was doubted and held (actual count was at least your bid).",
   "game.history.bluffsCaughtHint": "Times your bid was doubted and failed (actual count was below your bid).",
   "game.history.spotOnsFacedHint": "Times another player called spot-on on one of your bids.",
-  "game.history.eliminationsHint": "Times you were eliminated from a hand."
+  "game.history.eliminationsHint": "Times you were eliminated from a hand.",
+  "modes.title": "Game Mode",
+  "modes.dicePerPlayer": "Dice per player",
+  "modes.classic": "Classic Dobbelen",
+  "modes.classicSub": "Rounds · race to 7 🏆",
+  "modes.classicHelp": "Lose a hand → out for the round. The last player standing wins the round and earns a 🏆 token. First to 7 tokens wins the game. Dice reset every round.",
+  "modes.liars": "Liar's Dice",
+  "modes.liarsSub": "Lose a die · last one wins",
+  "modes.liarsHelp": "One single game, no rounds or tokens. Lose a hand → lose 1 die 🎲−1. At 0 dice you are out. The last player with dice wins. Ones are wild ⭐ — they count for every bid.",
+  "modes.mixed": "Mixed",
+  "modes.mixedSub": "Rounds · lose a die",
+  "modes.mixedHelp": "Dobbelen rounds and tokens, but losing a hand costs 1 die 🎲−1 instead of putting you out — until you hit 0 dice and leave the round. Round winner earns a 🏆; first to 7 wins. Dice reset each round.",
+  "modes.help": "How this mode works",
+  "game.result.losesDie": "{{playerName}} loses a die 🎲−1",
+  "game.result.outOfDice": "{{playerName}} is out of dice!",
+  "lobby.addAi": "Add AI"
 }
