@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Game, Player, CreateGameRequest, GameMode } from '../types/game';
+import { Game, Player, Bid, CreateGameRequest, GameMode } from '../types/game';
 import { gameApi } from '../api/gameApi';
 import { aiService } from '../services/aiService';
 import { webSocketService } from '../services/websocketService';
@@ -541,11 +541,18 @@ const GameTable: React.FC<GameTableProps> = ({
             );
             audioService.playDoubt();
             
-            // Track doubt statistics
-            if (game.lastActionPlayerId && game.previousBid && game.lastActualCount !== undefined && game.lastBidQuantity !== undefined) {
+            // Track doubt statistics. The doubted bid is reconstructed from
+            // the reveal fields: game.previousBid holds the bid *before* it,
+            // and is null when the opening bid was doubted.
+            if (game.lastActionPlayerId && game.lastBidQuantity !== undefined && game.lastBidFaceValue !== undefined && game.lastActualCount !== undefined) {
               const doubter = game.players.find(p => p.id === game.lastActionPlayerId);
               if (doubter) {
-                const targetBid = game.previousBid;
+                const targetBid: Bid = {
+                  playerId: game.lastBidPlayerId || '',
+                  quantity: game.lastBidQuantity,
+                  faceValue: game.lastBidFaceValue,
+                  type: 'RAISE',
+                };
                 const actualCount = game.lastActualCount;
                 // Success means the doubter was correct (actual count < bid quantity)
                 const success = actualCount < game.lastBidQuantity;
@@ -559,16 +566,8 @@ const GameTable: React.FC<GameTableProps> = ({
             );
             audioService.playSpotOn();
             
-            // Track spot-on as a perfect doubt (always successful if action occurred)
-            if (game.lastActionPlayerId && game.previousBid && game.lastActualCount !== undefined && game.lastBidQuantity !== undefined) {
-              const caller = game.players.find(p => p.id === game.lastActionPlayerId);
-              if (caller) {
-                const targetBid = game.previousBid;
-                const actualCount = game.lastActualCount;
-                // Spot-on is always successful if it resulted in an action
-                trackDoubt(caller, targetBid, actualCount, true, game);
-              }
-            }
+            // Spot-ons are tracked in the per-game stats (gameStats);
+            // they must not pollute the doubt success rate here.
           }
         } else {
           console.log(
@@ -646,7 +645,7 @@ const GameTable: React.FC<GameTableProps> = ({
       // Track game end statistics
       const gameWinnerPlayer = game.players.find(p => p.id === game.gameWinner);
       if (gameWinnerPlayer) {
-        trackGameEnd(gameWinnerPlayer, game);
+        trackGameEnd(gameWinnerPlayer, game, localPlayerId);
       }
     }
   }, [game, previousRoundNumber, previousActionKey, previousRoundWinner, previousGameWinner, previousBidKey, localPlayerId]);

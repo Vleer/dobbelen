@@ -144,9 +144,9 @@ public class AdaptiveDecisionEngine {
                 bluffRate, activeCount, strategy, wildOnes);
 
         Decision statistical = statisticalDecision(
-                pAtLeast, pExact, implausibility, doubtThreshold, spotOnThreshold,
+                pAtLeast, doubtThreshold,
                 raises, activeCount, losing, winning, strategy.name(), cluster.name(), bluffRate,
-                mustNotDoubt);
+                mustNotDoubt, currentBid, totalDice);
 
         Decision adapted = applyStrategy(statistical, strategy, profile, currentBid, myDice,
                 pAtLeast, raises, predictedDoubt, cluster.name(),
@@ -154,8 +154,8 @@ public class AdaptiveDecisionEngine {
 
         boolean canRaise = !raises.isEmpty() && (mustNotDoubt || pAtLeast > 0.12);
         boolean canDoubt = !mustNotDoubt;
-        String broken = patternBreaker.maybeBreak(adapted.action(), canRaise, canDoubt,
-                !mustNotDoubt && pExact >= spotOnThreshold * 0.85 && pAtLeast < 0.5);
+        // Hard AI never spot-ons: the pattern breaker may only break to bid/doubt.
+        String broken = patternBreaker.maybeBreak(adapted.action(), canRaise, canDoubt, false);
         if (broken != null) {
             if ("bid".equals(broken) && canRaise) {
                 ScoredBid best = pickRaiseForStrategy(raises, strategy, myDice, currentBid, wildOnes);
@@ -163,9 +163,6 @@ public class AdaptiveDecisionEngine {
                         cluster.name(), doubtThreshold, bluffRate);
             } else if ("doubt".equals(broken) && canDoubt) {
                 adapted = Decision.of("doubt", strategy.name() + "+break", cluster.name(),
-                        doubtThreshold, bluffRate);
-            } else if ("spotOn".equals(broken) && !mustNotDoubt) {
-                adapted = Decision.of("spotOn", strategy.name() + "+break", cluster.name(),
                         doubtThreshold, bluffRate);
             }
         }
@@ -175,8 +172,18 @@ public class AdaptiveDecisionEngine {
                     doubtThreshold, wildOnes);
         }
 
-        adapted = enforceNeverDoubt(adapted, raises, mustNotDoubt, pExact, spotOnThreshold,
-                strategy.name(), cluster.name(), doubtThreshold, bluffRate);
+        adapted = enforceNeverDoubt(adapted, raises, mustNotDoubt,
+                strategy.name(), cluster.name(), doubtThreshold, bluffRate, currentBid, totalDice);
+
+        // Hard rule: Hard AI never spot-ons. Any layer above that still
+        // produced one is converted to its best raise, or a doubt.
+        if ("spotOn".equals(adapted.action())) {
+            adapted = !raises.isEmpty()
+                    ? Decision.bid(raises.get(0).quantity(), raises.get(0).faceValue(),
+                            strategy.name() + "+noSpotOn", cluster.name(), doubtThreshold, bluffRate)
+                    : Decision.of("doubt", strategy.name() + "+noSpotOn", cluster.name(),
+                            doubtThreshold, bluffRate);
+        }
 
         patternBreaker.record(adapted.action());
 
@@ -243,8 +250,8 @@ public class AdaptiveDecisionEngine {
     }
 
     private Decision enforceNeverDoubt(Decision adapted, List<ScoredBid> raises, boolean mustNotDoubt,
-            double pExact, double spotOnThreshold, String strategy, String cluster,
-            double doubtThreshold, double bluffRate) {
+            String strategy, String cluster,
+            double doubtThreshold, double bluffRate, Bid currentBid, int totalDice) {
         if (!mustNotDoubt || !"doubt".equals(adapted.action())) {
             return adapted;
         }
@@ -254,7 +261,20 @@ public class AdaptiveDecisionEngine {
             return Decision.bid(r.quantity(), r.faceValue(), strategy + "+noDoubt", cluster,
                     doubtThreshold, bluffRate);
         }
-        return Decision.of("spotOn", strategy + "+noDoubt", cluster, doubtThreshold, bluffRate);
+        // No scored raise survived the filters: use the smallest legal
+        // raise rather than spot-on (Hard never spot-ons) or a bad doubt.
+        return minimalRaiseOrDoubt(currentBid, totalDice, strategy + "+noDoubt", cluster,
+                doubtThreshold, bluffRate);
+    }
+
+    /** Smallest legal raise (quantity +1, same face), or a doubt at the dice cap. */
+    private Decision minimalRaiseOrDoubt(Bid currentBid, int totalDice, String strategy,
+            String cluster, double doubtThreshold, double bluffRate) {
+        if (currentBid != null && currentBid.getQuantity() < totalDice) {
+            return Decision.bid(currentBid.getQuantity() + 1, currentBid.getFaceValue(), strategy,
+                    cluster, doubtThreshold, bluffRate);
+        }
+        return Decision.of("doubt", strategy, cluster, doubtThreshold, bluffRate);
     }
 
     private Decision applyStrategy(
@@ -502,12 +522,13 @@ public class AdaptiveDecisionEngine {
         };
     }
 
+    /**
+     * Bid-or-doubt only: Hard AI never calls spot-on, so there is no
+     * spot-on branch here — exact-count confidence just feeds raises/doubts.
+     */
     private Decision statisticalDecision(
             double pAtLeast,
-            double pExact,
-            double implausibility,
             double doubtThreshold,
-            double spotOnThreshold,
             List<ScoredBid> raises,
             int activeCount,
             boolean losing,
@@ -515,15 +536,15 @@ public class AdaptiveDecisionEngine {
             String strategy,
             String cluster,
             double bluffRate,
-            boolean mustNotDoubt) {
+            boolean mustNotDoubt,
+            Bid currentBid,
+            int totalDice) {
 
         double bestRaiseScore = raises.isEmpty() ? Double.NEGATIVE_INFINITY : raises.get(0).score();
         boolean canRaiseSafely = !raises.isEmpty() && bestRaiseScore > 0;
 
         double doubtScore = mustNotDoubt ? -10_000
                 : scoreDoubt(pAtLeast, doubtThreshold, activeCount, losing);
-        double spotOnScore = scoreSpotOn(pExact, spotOnThreshold, activeCount, losing, winning,
-                implausibility);
 
         if (mustNotDoubt) {
             if (!raises.isEmpty()) {
@@ -531,7 +552,8 @@ public class AdaptiveDecisionEngine {
                 return Decision.bid(r.quantity(), r.faceValue(), strategy, cluster, doubtThreshold,
                         bluffRate);
             }
-            return Decision.of("spotOn", strategy, cluster, doubtThreshold, bluffRate);
+            return minimalRaiseOrDoubt(currentBid, totalDice, strategy, cluster,
+                    doubtThreshold, bluffRate);
         }
 
         if (pAtLeast > 0.80 && canRaiseSafely) {
@@ -545,16 +567,10 @@ public class AdaptiveDecisionEngine {
                 return Decision.bid(r.quantity(), r.faceValue(), strategy, cluster, doubtThreshold,
                         bluffRate);
             }
-            if (doubtScore >= spotOnScore) {
-                return Decision.of("doubt", strategy, cluster, doubtThreshold, bluffRate);
-            }
-            return Decision.of("spotOn", strategy, cluster, doubtThreshold, bluffRate);
+            return Decision.of("doubt", strategy, cluster, doubtThreshold, bluffRate);
         }
 
         if (pAtLeast >= 0.20) {
-            if (spotOnScore > doubtScore && spotOnScore > 50) {
-                return Decision.of("spotOn", strategy, cluster, doubtThreshold, bluffRate);
-            }
             if (canRaiseSafely && bestRaiseScore > doubtScore + 20) {
                 ScoredBid r = raises.get(0);
                 return Decision.bid(r.quantity(), r.faceValue(), strategy, cluster, doubtThreshold,
@@ -563,12 +579,10 @@ public class AdaptiveDecisionEngine {
             return Decision.of("doubt", strategy, cluster, doubtThreshold, bluffRate);
         }
 
-        if (spotOnScore > doubtScore && pExact > spotOnThreshold * 0.8) {
-            return Decision.of("spotOn", strategy, cluster, doubtThreshold, bluffRate);
-        }
         if (canRaiseSafely && bestRaiseScore > 80 && activeCount >= 4) {
             ScoredBid r = raises.get(0);
-            return Decision.bid(r.quantity(), r.faceValue(), strategy, cluster, doubtThreshold, bluffRate);
+            return Decision.bid(r.quantity(), r.faceValue(), strategy, cluster, doubtThreshold,
+                    bluffRate);
         }
         return Decision.of("doubt", strategy, cluster, doubtThreshold, bluffRate);
     }
@@ -723,26 +737,6 @@ public class AdaptiveDecisionEngine {
             ev += 0.5;
         }
         return ev * 100;
-    }
-
-    private static double scoreSpotOn(double pExact, double threshold, int activeCount,
-            boolean losing, boolean winning, double implausibility) {
-        double t = threshold;
-        if (losing || activeCount <= 2) {
-            t = Math.min(t, 0.55);
-        } else if (winning) {
-            t = Math.min(t, 0.65);
-        }
-
-        if (pExact < t) {
-            if (!(implausibility > 0.80 && pExact > 0.30 && activeCount <= 3)) {
-                return -1000;
-            }
-        }
-
-        double bigWin = activeCount;
-        double wrongLoss = activeCount <= 2 ? 1.5 : 1.0;
-        return pExact * bigWin * 80 - (1.0 - pExact) * wrongLoss * 60;
     }
 
     private static double baseDoubtThreshold(int activeCount) {

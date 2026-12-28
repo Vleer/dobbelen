@@ -11,6 +11,7 @@ import {
   emptyHandCounts,
   emptyPlayerStats,
   loadGameStats,
+  loadAllGameStats,
   GAME_STATS_UPDATED_EVENT,
   HAND_TYPES,
   HandType,
@@ -22,6 +23,7 @@ const HAND_TYPE_I18N: Record<HandType, string> = {
   twoPair: 'game.history.hand.twoPair',
   threeOfAKind: 'game.history.hand.threeOfAKind',
   fourOfAKind: 'game.history.hand.fourOfAKind',
+  fiveOfAKind: 'game.history.hand.fiveOfAKind',
   fullHouse: 'game.history.hand.fullHouse',
   yahtzee: 'game.history.hand.yahtzee',
   canis: 'game.history.hand.canis',
@@ -341,6 +343,8 @@ const HistoryPanel: React.FC<HistoryPanelProps> = ({
     'instructions' | 'currentHand' | 'lastHand' | 'stats'
   >('lastHand');
   const [playerStats, setPlayerStats] = useState<Record<string, PlayerGameStats>>({});
+  const [statsScope, setStatsScope] = useState<'game' | 'all'>('game');
+  const statsTouchStartX = useRef<number | null>(null);
   const [statTip, setStatTip] = useState<StatTipState | null>(null);
 
   const showStatTip = useCallback(
@@ -411,7 +415,16 @@ const HistoryPanel: React.FC<HistoryPanelProps> = ({
     }
   }, [game.gameWinner, isOpen]);
 
+  // A new game starts back on this-game stats.
+  useEffect(() => {
+    setStatsScope('game');
+  }, [game.id]);
+
   const refreshStats = useCallback(() => {
+    if (statsScope === 'all') {
+      setPlayerStats(loadAllGameStats());
+      return;
+    }
     const stored = loadGameStats(game.id);
     const merged: Record<string, PlayerGameStats> = {};
     game.players.forEach((player) => {
@@ -427,7 +440,7 @@ const HistoryPanel: React.FC<HistoryPanelProps> = ({
       };
     });
     setPlayerStats(merged);
-  }, [game.id, game.players]);
+  }, [game.id, game.players, statsScope]);
 
   useEffect(() => {
     refreshStats();
@@ -443,7 +456,7 @@ const HistoryPanel: React.FC<HistoryPanelProps> = ({
   useEffect(() => {
     const onStatsUpdated = (event: Event) => {
       const detail = (event as CustomEvent<{ gameId: string }>).detail;
-      if (detail?.gameId === game.id) {
+      if (detail?.gameId === game.id || statsScope === 'all') {
         refreshStats();
       }
     };
@@ -1274,6 +1287,24 @@ const HistoryPanel: React.FC<HistoryPanelProps> = ({
     const statsFor = (player: Player): PlayerGameStats =>
       playerStats[player.id] || emptyPlayerStats(player.id, player.name);
 
+    // All-games scope aggregates by player name across every stored game;
+    // columns are the aggregated players (colours borrowed from the
+    // current game's players where the name matches).
+    const displayPlayers: Player[] =
+      statsScope === 'game'
+        ? game.players
+        : Object.values(playerStats)
+            .sort((a, b) => b.roundsWon - a.roundsWon || a.playerName.localeCompare(b.playerName))
+            .map((agg) => ({
+              id: agg.playerId,
+              name: agg.playerName,
+              diceCount: 0,
+              eliminated: false,
+              dice: [],
+              winTokens: agg.roundsWon,
+              color: game.players.find((p) => p.name === agg.playerName)?.color || 'blue',
+            }));
+
     const statRows: Array<{
       key: string;
       label: string;
@@ -1393,7 +1424,60 @@ const HistoryPanel: React.FC<HistoryPanelProps> = ({
     ];
 
     return (
-      <div className="space-y-4">
+      <div
+        className="space-y-3"
+        onTouchStart={(e) => {
+          statsTouchStartX.current = e.touches[0]?.clientX ?? null;
+        }}
+        onTouchEnd={(e) => {
+          const startX = statsTouchStartX.current;
+          statsTouchStartX.current = null;
+          if (startX == null) return;
+          const dx = (e.changedTouches[0]?.clientX ?? startX) - startX;
+          if (dx < -50) setStatsScope('all');
+          else if (dx > 50) setStatsScope('game');
+        }}
+      >
+        {/* Scope: this game vs all games on this device (swipe to switch) */}
+        <div className="flex items-center gap-1.5" role="tablist" aria-label={t('game.history.stats')}>
+          {(
+            [
+              { id: 'game', label: t('game.history.thisGame') },
+              { id: 'all', label: t('game.history.allGames') },
+            ] as const
+          ).map((scope) => (
+            <button
+              key={scope.id}
+              type="button"
+              role="tab"
+              aria-selected={statsScope === scope.id}
+              onClick={() => setStatsScope(scope.id)}
+              className="px-3 py-1 rounded-full text-[11px] font-extrabold border"
+              style={{
+                borderColor: statsScope === scope.id ? 'var(--game-highlight)' : 'var(--game-border)',
+                color: statsScope === scope.id ? 'var(--game-accent-text)' : MUTED,
+                backgroundColor:
+                  statsScope === scope.id
+                    ? 'color-mix(in srgb, var(--game-highlight) 18%, transparent)'
+                    : 'transparent',
+              }}
+            >
+              {scope.label}
+            </button>
+          ))}
+          <TipTrigger
+            tipKey="stats-scope"
+            text={t('game.history.allGamesHint')}
+            ariaLabel={t('game.history.allGamesHint')}
+            className="text-[11px] font-black"
+            style={{ color: MUTED }}
+            onShow={showStatTip}
+            onHide={hideStatTip}
+          >
+            ?
+          </TipTrigger>
+        </div>
+
         {/* Stats table: rows = stat, columns = players */}
         <div
           className="rounded-2xl border overflow-hidden"
@@ -1417,7 +1501,7 @@ const HistoryPanel: React.FC<HistoryPanelProps> = ({
                   >
                     {t('game.history.stats')}
                   </th>
-                  {game.players.map((player) => {
+                  {displayPlayers.map((player) => {
                     const playerHexColor = getPlayerColorFromString(
                       player.color || 'blue'
                     );
@@ -1463,10 +1547,13 @@ const HistoryPanel: React.FC<HistoryPanelProps> = ({
                         onShow={showStatTip}
                         onHide={hideStatTip}
                       >
-                        {row.label}
+                        {row.label}{' '}
+                        <span aria-hidden className="text-[9px] opacity-70 align-super">
+                          ?
+                        </span>
                       </TipTrigger>
                     </td>
-                    {game.players.map((player) => {
+                    {displayPlayers.map((player) => {
                       const cell = row.cell(player);
                       return (
                         <td key={player.id} className="text-center px-1 py-1 md:py-1.5">
@@ -1531,7 +1618,7 @@ const HistoryPanel: React.FC<HistoryPanelProps> = ({
                     >
                       {t('game.history.handType')}
                     </th>
-                    {game.players.map((player) => {
+                    {displayPlayers.map((player) => {
                       const playerHexColor = getPlayerColorFromString(
                         player.color || 'blue'
                       );
@@ -1563,7 +1650,7 @@ const HistoryPanel: React.FC<HistoryPanelProps> = ({
                 </thead>
                 <tbody>
                   {HAND_TYPES.map((handType, rowIndex) => {
-                    const counts = game.players.map(
+                    const counts = displayPlayers.map(
                       (player) => playerStats[player.id]?.hands?.[handType] ?? 0
                     );
                     const maxCount = Math.max(0, ...counts);
@@ -1582,9 +1669,26 @@ const HistoryPanel: React.FC<HistoryPanelProps> = ({
                           className="px-2 py-1 md:px-3 md:py-1.5 whitespace-nowrap font-semibold"
                           style={{ color: 'var(--game-text)' }}
                         >
-                          {t(HAND_TYPE_I18N[handType])}
+                          <TipTrigger
+                            tipKey={`hand:${handType}`}
+                            text={`${t(HAND_TYPE_I18N[handType])}: ${t('game.history.handsRowHint')}`}
+                            ariaLabel={`${t(HAND_TYPE_I18N[handType])}: ${t('game.history.handsRowHint')}`}
+                            className="text-left font-semibold"
+                            style={{
+                              color: 'var(--game-text)',
+                              borderBottom:
+                                '1px dotted color-mix(in srgb, var(--game-text-muted) 55%, transparent)',
+                            }}
+                            onShow={showStatTip}
+                            onHide={hideStatTip}
+                          >
+                            {t(HAND_TYPE_I18N[handType])}{' '}
+                            <span aria-hidden className="text-[9px] opacity-70 align-super">
+                              ?
+                            </span>
+                          </TipTrigger>
                         </td>
-                        {game.players.map((player, pIndex) => {
+                        {displayPlayers.map((player, pIndex) => {
                           const count = counts[pIndex];
                           const playerHexColor = getPlayerColorFromString(
                             player.color || 'blue'

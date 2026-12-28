@@ -126,6 +126,41 @@ class HardAIServiceTest {
     }
 
     @Test
+    void neverSpotOnAcrossScenarios() {
+        // Hard AI must never call spot-on, whatever the hand/bid — including
+        // hands that exactly hold the current bid (the old spot-on fallback).
+        List<List<Integer>> aiHands = List.of(
+                Arrays.asList(6, 6, 6, 2, 1),
+                Arrays.asList(1, 1, 1, 1, 1),
+                Arrays.asList(1, 2, 3, 4, 5),
+                Arrays.asList(3, 3, 3, 3, 3));
+        int[][] bids = { {3, 6}, {1, 2}, {5, 3}, {2, 6} };
+        for (List<Integer> hand : aiHands) {
+            for (int[] bid : bids) {
+                Player ai = new Player("🎯AI Test", "blue", "HARD_AI");
+                ai.setDice(new java.util.ArrayList<>(hand));
+                Player bidder = new Player("Bidder", "red");
+                bidder.setDice(Arrays.asList(1, 2, 3, 4, 5));
+                Player other = new Player("Other", "green");
+                other.setDice(Arrays.asList(1, 2, 3, 4, 5));
+                Game game = new Game(List.of(ai, bidder, other));
+                game.setCurrentBid(new Bid(bidder.getId(), bid[0], bid[1], BidType.RAISE));
+                for (int i = 0; i < 30; i++) {
+                    HardAIService.AIAction action = service.generateOptimalAction(game, ai);
+                    assertNotEquals("spotOn", action.getAction(),
+                            "Hard AI spot-on'ed hand=" + hand + " bid=" + bid[0] + "x" + bid[1]);
+                    assertTrue("bid".equals(action.getAction()) || "doubt".equals(action.getAction()),
+                            "Unexpected action: " + action.getAction());
+                    if ("bid".equals(action.getAction())) {
+                        assertNotNull(action.getQuantity());
+                        assertNotNull(action.getFaceValue());
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     void raisesSafeBidWhenHoldingStrongHand() {
         Player ai = new Player("🎯AI Test", "blue", "HARD_AI");
         ai.setDice(Arrays.asList(3, 3, 3, 3, 1));

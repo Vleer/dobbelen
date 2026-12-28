@@ -5,6 +5,7 @@ export type HandType =
   | 'twoPair'
   | 'threeOfAKind'
   | 'fourOfAKind'
+  | 'fiveOfAKind'
   | 'fullHouse'
   | 'yahtzee'
   | 'canis';
@@ -14,6 +15,7 @@ export const HAND_TYPES: HandType[] = [
   'twoPair',
   'threeOfAKind',
   'fourOfAKind',
+  'fiveOfAKind',
   'fullHouse',
   'yahtzee',
   'canis',
@@ -24,6 +26,7 @@ export interface HandCounts {
   twoPair: number;
   threeOfAKind: number;
   fourOfAKind: number;
+  fiveOfAKind: number;
   fullHouse: number;
   yahtzee: number;
   canis: number;
@@ -44,6 +47,8 @@ export interface PlayerGameStats {
   spotOnsFaced: number;
   /** Times you were eliminated from a hand */
   eliminations: number;
+  /** Rounds you won (the last elimination of a round where you survived) */
+  roundsWon: number;
   /** Times you were still in when the round reached the last two players */
   finalsReached: number;
   /** Poker-style hand tallies from each revealed roll */
@@ -67,6 +72,7 @@ export function emptyHandCounts(): HandCounts {
     twoPair: 0,
     threeOfAKind: 0,
     fourOfAKind: 0,
+    fiveOfAKind: 0,
     fullHouse: 0,
     yahtzee: 0,
     canis: 0,
@@ -88,44 +94,59 @@ export function emptyPlayerStats(
     bluffsCaught: 0,
     spotOnsFaced: 0,
     eliminations: 0,
+    roundsWon: 0,
     finalsReached: 0,
     hands: emptyHandCounts(),
   };
 }
 
 /**
- * Classify a 5-dice roll into a poker-style hand.
- * Canis = all different faces (no pairs).
+ * Classify a roll of any pool size (2–6 dice; games may use 3–6 dice per
+ * player and dice-loss modes shrink pools hand by hand) into a poker-style
+ * hand by its multiplicity pattern. Canis = all different faces.
  */
 export function classifyHand(dice: number[]): HandType | null {
-  if (!dice || dice.length !== 5) return null;
+  if (!dice || dice.length < 2) return null;
   if (dice.some((d) => !Number.isInteger(d) || d < 1 || d > 6)) return null;
 
+  const n = dice.length;
   const counts = new Map<number, number>();
   for (const face of dice) {
     counts.set(face, (counts.get(face) || 0) + 1);
   }
-
   const multiplicities = Array.from(counts.values()).sort((a, b) => b - a);
-  const key = multiplicities.join(',');
 
-  switch (key) {
-    case '5':
-      return 'yahtzee';
-    case '4,1':
-      return 'fourOfAKind';
-    case '3,2':
-      return 'fullHouse';
-    case '3,1,1':
-      return 'threeOfAKind';
-    case '2,2,1':
-      return 'twoPair';
-    case '2,1,1,1':
+  // All different faces.
+  if (multiplicities.every((m) => m === 1)) return 'canis';
+
+  // All alike, named by the full count.
+  if (multiplicities.length === 1) {
+    if (n === 2) return 'pair';
+    if (n === 3) return 'threeOfAKind';
+    if (n === 4) return 'fourOfAKind';
+    return 'yahtzee';
+  }
+
+  // Five alike plus a stray die (only possible with 6 dice).
+  if (multiplicities[0] === 5) return 'fiveOfAKind';
+
+  const groupsOfAtLeastTwo = multiplicities.filter((m) => m >= 2);
+  if (groupsOfAtLeastTwo.length >= 2) {
+    // Pairs only (2+2, 2+2+2, 2+2+1...) vs a bigger group plus another
+    // group (3+2, 3+3, 4+2, 3+2+1...).
+    return multiplicities[0] === 2 ? 'twoPair' : 'fullHouse';
+  }
+
+  // Exactly one repeated face; name the hand by its size.
+  switch (multiplicities[0]) {
+    case 2:
       return 'pair';
-    case '1,1,1,1,1':
-      return 'canis';
+    case 3:
+      return 'threeOfAKind';
+    case 4:
+      return 'fourOfAKind';
     default:
-      return null;
+      return 'yahtzee';
   }
 }
 
@@ -145,6 +166,7 @@ function normalizeHands(raw: Partial<HandCounts> | undefined): HandCounts {
     twoPair: Number(raw.twoPair) || 0,
     threeOfAKind: Number(raw.threeOfAKind) || 0,
     fourOfAKind: Number(raw.fourOfAKind) || 0,
+    fiveOfAKind: Number(raw.fiveOfAKind) || 0,
     fullHouse: Number(raw.fullHouse) || 0,
     yahtzee: Number(raw.yahtzee) || 0,
     canis: Number(raw.canis) || 0,
@@ -169,6 +191,7 @@ function normalizePlayerStats(
     bluffsCaught: Number(raw.bluffsCaught) || 0,
     spotOnsFaced: Number(raw.spotOnsFaced) || 0,
     eliminations: Number(raw.eliminations) || 0,
+    roundsWon: Number(raw.roundsWon) || 0,
     finalsReached: Number(raw.finalsReached) || 0,
     hands: normalizeHands(raw.hands),
   };
@@ -218,6 +241,44 @@ export function loadGameStats(gameId: string): GameStatsMap {
   return loadStore(gameId).players;
 }
 
+/**
+ * Aggregate every stored game into one map keyed by player name (player
+ * ids are fresh UUIDs per game, names are the stable identity across
+ * games on this device). Counters and hand tallies are summed.
+ */
+export function loadAllGameStats(): GameStatsMap {
+  const gameIds = new Set<string>();
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (!key) continue;
+    if (key.startsWith(STORAGE_PREFIX)) gameIds.add(key.slice(STORAGE_PREFIX.length));
+    if (key.startsWith(LEGACY_STORAGE_PREFIX)) gameIds.add(key.slice(LEGACY_STORAGE_PREFIX.length));
+  }
+
+  const merged: GameStatsMap = {};
+  for (const gameId of gameIds) {
+    const store = loadStore(gameId);
+    for (const stats of Object.values(store.players)) {
+      const agg = merged[stats.playerName] || emptyPlayerStats(stats.playerName, stats.playerName);
+      agg.correctDoubts += stats.correctDoubts;
+      agg.wrongDoubts += stats.wrongDoubts;
+      agg.correctSpotOns += stats.correctSpotOns;
+      agg.wrongSpotOns += stats.wrongSpotOns;
+      agg.bluffsHeld += stats.bluffsHeld;
+      agg.bluffsCaught += stats.bluffsCaught;
+      agg.spotOnsFaced += stats.spotOnsFaced;
+      agg.eliminations += stats.eliminations;
+      agg.roundsWon += stats.roundsWon;
+      agg.finalsReached += stats.finalsReached;
+      (Object.keys(agg.hands) as HandType[]).forEach((handType) => {
+        agg.hands[handType] += stats.hands[handType] || 0;
+      });
+      merged[stats.playerName] = agg;
+    }
+  }
+  return merged;
+}
+
 function ensurePlayer(
   store: GameStatsStore,
   playerId: string,
@@ -247,9 +308,10 @@ function revealPlayers(game: Game): Player[] {
   if (game.previousRoundPlayers && game.previousRoundPlayers.length > 0) {
     return game.previousRoundPlayers;
   }
-  // Fallback while dice are shown (e.g. round/game end)
+  // Fallback while dice are shown (e.g. round/game end). Any pool size
+  // counts: games may use 3–6 dice and dice-loss modes shrink pools.
   if (game.showAllDice) {
-    return game.players.filter((p) => (p.dice?.length || 0) === 5);
+    return game.players.filter((p) => (p.dice?.length || 0) > 0);
   }
   return [];
 }
@@ -338,7 +400,18 @@ export function recordRevealStats(game: Game): boolean {
     }
   }
 
-  if (eliminatedId) {
+  // Was the hand loser actually eliminated by this reveal? In dice-loss
+  // modes (Liar's Dice / Mixed) the loser only drops a die and stays in,
+  // unless that was their last die (pool of 1 at reveal).
+  const diceLossMode = game.gameMode === 'LIARS_DICE' || game.gameMode === 'MIXED';
+  const loserPoolAtReveal =
+    playersAtReveal.find((p) => p.id === eliminatedId)?.dice?.length ??
+    game.players.find((p) => p.id === eliminatedId)?.diceCount ??
+    0;
+  const isActualElimination =
+    !!eliminatedId && (!diceLossMode || loserPoolAtReveal <= 1);
+
+  if (isActualElimination && eliminatedId) {
     const eliminated = ensurePlayer(
       store,
       eliminatedId,
@@ -356,11 +429,7 @@ export function recordRevealStats(game: Game): boolean {
   }
 
   // Finals: first time this round drops from 3+ active to exactly 2
-  if (
-    eliminatedId &&
-    playersAtReveal.length > 2 &&
-    playersAtReveal.length - 1 === 2
-  ) {
+  if (isActualElimination && playersAtReveal.length === 3) {
     for (const player of playersAtReveal) {
       if (player.id === eliminatedId) continue;
       const survivor = ensurePlayer(
@@ -369,6 +438,19 @@ export function recordRevealStats(game: Game): boolean {
         player.name || resolveName(game, player.id)
       );
       survivor.finalsReached += 1;
+    }
+  }
+
+  // Round won: this elimination left exactly one player standing.
+  if (isActualElimination && playersAtReveal.length === 2) {
+    const survivorPlayer = playersAtReveal.find((p) => p.id !== eliminatedId);
+    if (survivorPlayer) {
+      const survivor = ensurePlayer(
+        store,
+        survivorPlayer.id,
+        survivorPlayer.name || resolveName(game, survivorPlayer.id)
+      );
+      survivor.roundsWon += 1;
     }
   }
 
