@@ -4,16 +4,12 @@ import { gameApi } from '../api/gameApi';
 import { aiService } from '../services/aiService';
 import { webSocketService } from '../services/websocketService';
 import { audioService } from '../services/audioService';
+import { playHoverPop } from '../utils/hoverPop';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useStatistics } from '../contexts/StatisticsContext';
 import { useSettings } from '../contexts/SettingsContext';
 import { getPlayerColorFromString } from '../utils/playerColors';
-import LocalPlayer from './LocalPlayer';
-import OpponentPlayer from './OpponentPlayer';
-import BidDisplay from './BidDisplay';
-import BidSelector from './BidSelector';
-import DesktopPlayerDock from './DesktopPlayerDock';
-import GameResultDisplay from './GameResultDisplay';
+import PixiTable from './PixiTable';
 import GameSetup from './GameSetup';
 import LanguageSelector from './LanguageSelector';
 import SettingsPanel from './SettingsPanel';
@@ -25,6 +21,7 @@ import ChatMessageToasts from './ChatMessageToasts';
 import MiniTutorial from './MiniTutorial';
 import useWindowSize from '../utils/useWindowSize';
 import ChatIcon from './ChatIcon';
+import { VolumeOnIcon, VolumeOffIcon, SettingsIcon } from './Icons';
 import { isMatchpointOvertime, MATCHPOINT_THRESHOLD } from '../utils/winTokens';
 
 interface GameTableProps {
@@ -36,6 +33,31 @@ interface GameTableProps {
   initialLastSeenIncomingCount?: number;
   onChatStateChange?: (isOpen: boolean, lastSeenIncomingCount: number) => void;
   minitutorial?: boolean;
+}
+
+function gameActionSignature(g: Game | null): string {
+  if (!g) return '';
+  return JSON.stringify({
+    s: [
+      g.roundNumber,
+      g.state,
+      g.currentPlayerId,
+      g.showAllDice,
+      g.winner,
+      g.gameWinner,
+      g.lastActionType,
+      g.lastActionPlayerId,
+      g.lastActualCount ?? null,
+      g.lastBidQuantity ?? null,
+      g.lastBidFaceValue ?? null,
+      g.lastEliminatedPlayerId ?? null,
+    ],
+    bid: g.currentBid ? `${g.currentBid.playerId}:${g.currentBid.quantity}:${g.currentBid.faceValue}` : null,
+    prevBid: g.previousBid ? `${g.previousBid.playerId}:${g.previousBid.quantity}:${g.previousBid.faceValue}` : null,
+    players: g.players.map((p) => `${p.id}:${p.winTokens || 0}:${p.diceCount}:${p.eliminated ? 1 : 0}`),
+    continued: g.playersContinued ?? [],
+    revealed: g.showAllDice ? g.players.map((p) => p.dice.join(',')) : null,
+  });
 }
 
 const GameTable: React.FC<GameTableProps> = ({ 
@@ -50,7 +72,7 @@ const GameTable: React.FC<GameTableProps> = ({
 }) => {
   const { t } = useLanguage();
   const { trackBid, trackDoubt, trackRoundEnd, trackDiceRoll, trackGameEnd } = useStatistics();
-  const { animationsEnabled } = useSettings();
+  const { animationsEnabled, colorScheme, fontSize } = useSettings();
   const { isMobile, isTablet, isLandscape, isDesktop } = useWindowSize();
   const useMobileLayout = isMobile || isTablet;
   /** Tablet width + landscape: lg:hidden layout — stack bid readout above controls above local player */
@@ -62,6 +84,7 @@ const GameTable: React.FC<GameTableProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string>('');
   const [bettingDisabled, setBettingDisabled] = useState(false);
+  const [actionPending, setActionPending] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [showBidDisplay, setShowBidDisplay] = useState(true);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
@@ -83,18 +106,9 @@ const GameTable: React.FC<GameTableProps> = ({
   const [previousGameWinner, setPreviousGameWinner] = useState<string>('');
   const [hasPlayedGameStart, setHasPlayedGameStart] = useState(false);
   const [previousBidKey, setPreviousBidKey] = useState<string>('');
-  const [historyPanelBottom, setHistoryPanelBottom] = useState<number>(0);
-  const [dealerChipPos, setDealerChipPos] = useState<{ x: number; y: number; visible: boolean }>({ x: 0, y: 0, visible: false });
-  const [dealerChipDragging, setDealerChipDragging] = useState(false);
-  const dealerDraggingRef = useRef(false);
-  const dealerDragOffsetRef = useRef<{ x: number; y: number } | null>(null);
-  const dealerChipPosRef = useRef(dealerChipPos);
   const [showMatchpoint, setShowMatchpoint] = useState(false);
   const [matchpointPlayerId, setMatchpointPlayerId] = useState<string>('');
   const [matchpointMode, setMatchpointMode] = useState<'single' | 'overtime'>('single');
-  /** Survive BidDisplay / dock remounts (dice reveal, turn changes) so drag position sticks */
-  const [bidDisplayDragPos, setBidDisplayDragPos] = useState<{ left: number; top: number } | null>(null);
-  const [playerDockDragPos, setPlayerDockDragPos] = useState<{ left: number; bottom: number } | null>(null);
   // Chat state
   const [showChat, setShowChat] = useState(initialShowChat);
   const [lastSeenChatCount, setLastSeenChatCount] = useState(initialLastSeenIncomingCount);
@@ -142,6 +156,133 @@ const GameTable: React.FC<GameTableProps> = ({
     onBackRef.current = onBack;
   }, [onBack]);
 
+  // ── Server update ordering & fast reconciliation ──────────────────
+  // Every server GameResponse carries a monotonically increasing revision. This makes it
+  // safe to combine WebSocket pushes, REST fallbacks and the polling fallback without an
+  // older in-flight poll overwriting a newer action result (which used to briefly show a
+  // stale bid / the previous turn).
+  const actionLockRef = useRef(false);
+  const actionBaseRevisionRef = useRef<number | null>(null);
+  const actionBaseSignatureRef = useRef<string>('');
+  const actionTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const quickSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearActionLock = useCallback(() => {
+    actionLockRef.current = false;
+    actionBaseRevisionRef.current = null;
+    actionBaseSignatureRef.current = '';
+    setActionPending(false);
+    if (actionTimeoutRef.current) {
+      clearTimeout(actionTimeoutRef.current);
+      actionTimeoutRef.current = null;
+    }
+    if (quickSyncTimerRef.current) {
+      clearTimeout(quickSyncTimerRef.current);
+      quickSyncTimerRef.current = null;
+    }
+  }, []);
+
+  const applyIncomingGame = useCallback(
+    (incomingGame: Game) => {
+      setGame((prev) => {
+        if (
+          prev &&
+          incomingGame.id === prev.id &&
+          typeof prev.revision === 'number' &&
+          typeof incomingGame.revision === 'number' &&
+          incomingGame.revision <= prev.revision
+        ) {
+          // Stale snapshot (for example a poll that started before the latest action).
+          return prev;
+        }
+        const next = withStableMultiplayerFlag(incomingGame, prev);
+        let merged = next;
+        // In multiplayer with hidden dice, preserve already-fetched local player dice so
+        // broadcasts/polls don't wipe them out between getMyDice refreshes.
+        if (
+          prev &&
+          localPlayerId &&
+          next.isMultiplayer &&
+          !next.showAllDice &&
+          next.state === 'IN_PROGRESS'
+        ) {
+          const prevLocal = prev.players.find((p) => p.id === localPlayerId);
+          const nextLocal = next.players.find((p) => p.id === localPlayerId);
+          if (
+            prevLocal &&
+            nextLocal &&
+            prevLocal.dice.length > 0 &&
+            prevLocal.dice.length === nextLocal.diceCount &&
+            nextLocal.dice.length === 0
+          ) {
+            merged = {
+              ...next,
+              players: next.players.map((p) =>
+                p.id === localPlayerId ? { ...p, dice: prevLocal.dice } : p
+              ),
+            };
+          }
+        }
+        return merged;
+      });
+    },
+    [withStableMultiplayerFlag, localPlayerId]
+  );
+
+  const syncFromServer = useCallback(async () => {
+    const currentGame = gameRef.current;
+    if (!currentGame || !localPlayerId) return;
+    try {
+      const updatedGame = await gameApi.getMultiplayerGame(currentGame.id, localPlayerId);
+      if (!updatedGame.players.some((p) => p.id === localPlayerId)) {
+        onBackRef.current?.();
+        return;
+      }
+      applyIncomingGame(updatedGame as Game);
+    } catch (err: unknown) {
+      if (err && typeof err === 'object' && 'response' in err) {
+        const axErr = err as { response?: { status?: number } };
+        if (axErr.response?.status === 404) {
+          onBackRef.current?.();
+          return;
+        }
+      }
+      // Network hiccup: WebSocket/next poll will retry.
+    }
+  }, [localPlayerId, applyIncomingGame]);
+
+  const scheduleQuickSync = useCallback(
+    (delay = 180) => {
+      if (quickSyncTimerRef.current) clearTimeout(quickSyncTimerRef.current);
+      quickSyncTimerRef.current = setTimeout(() => {
+        quickSyncTimerRef.current = null;
+        void syncFromServer();
+      }, delay);
+    },
+    [syncFromServer]
+  );
+
+  // Unlock the action controls as soon as a newer server snapshot has been applied.
+  useEffect(() => {
+    if (!actionPending) return;
+    const base = actionBaseRevisionRef.current;
+    const rev = game?.revision;
+    if (base !== null && typeof rev === 'number' && rev > base) {
+      // Only unlock once the snapshot actually reflects an action result/state change;
+      // periodic polls also bump revisions even when nothing changed.
+      if (gameActionSignature(game) !== actionBaseSignatureRef.current) {
+        clearActionLock();
+      }
+    }
+  }, [game, actionPending, clearActionLock]);
+
+  useEffect(() => {
+    return () => {
+      if (actionTimeoutRef.current) clearTimeout(actionTimeoutRef.current);
+      if (quickSyncTimerRef.current) clearTimeout(quickSyncTimerRef.current);
+    };
+  }, []);
+
   // Detect GAME_ENDED → WAITING_FOR_PLAYERS transition (all players clicked continue → rematch)
   useEffect(() => {
     const prev = prevGameStateRef.current;
@@ -151,31 +292,6 @@ const GameTable: React.FC<GameTableProps> = ({
       onBackRef.current?.({ preserveLobby: true, game });
     }
   }, [game?.state]);
-
-  // Measure the bottom of the history panel so the BidDisplay can avoid overlapping it
-  useEffect(() => {
-    if (!isHistoryOpen || !historyPanelRef.current) {
-      setHistoryPanelBottom(0);
-      return;
-    }
-
-    let mounted = true;
-
-    const measure = () => {
-      const rect = historyPanelRef.current?.getBoundingClientRect();
-      if (rect && mounted) {
-        setHistoryPanelBottom(rect.bottom);
-      }
-    };
-
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(historyPanelRef.current);
-    return () => {
-      mounted = false;
-      observer.disconnect();
-    };
-  }, [isHistoryOpen]);
 
   // Auto-dismiss "player left" notification after 5 seconds
   useEffect(() => {
@@ -207,26 +323,22 @@ const GameTable: React.FC<GameTableProps> = ({
   useEffect(() => {
     if (isHistoryOpen) {
       setShowSettings(false);
-      if (useMobileLayout) {
-        setShowChat(false);
-      }
+      setShowChat(false);
       if (isLanguageOpen) {
         setLanguageCloseSignal((s) => s + 1);
       }
     }
-  }, [isHistoryOpen, isLanguageOpen, useMobileLayout]);
+  }, [isHistoryOpen, isLanguageOpen]);
 
   useEffect(() => {
     if (showChat) {
       setShowSettings(false);
-      if (useMobileLayout) {
-        setIsHistoryOpen(false);
-      }
+      setIsHistoryOpen(false);
       if (isLanguageOpen) {
         setLanguageCloseSignal((s) => s + 1);
       }
     }
-  }, [showChat, isLanguageOpen, useMobileLayout]);
+  }, [showChat, isLanguageOpen]);
 
   useEffect(() => {
     if (!showChat) return;
@@ -291,217 +403,6 @@ const GameTable: React.FC<GameTableProps> = ({
     game?.chatMessages,
     countIncomingMessages,
   ]);
-
-  const activeDealerLikePlayerId = game?.dealerId || null;
-  const dealerReturnRafRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    dealerChipPosRef.current = dealerChipPos;
-  }, [dealerChipPos]);
-
-  const cancelDealerReturn = useCallback(() => {
-    if (dealerReturnRafRef.current !== null) {
-      cancelAnimationFrame(dealerReturnRafRef.current);
-      dealerReturnRafRef.current = null;
-    }
-  }, []);
-
-  /** Closest point on a player card (viewport coords), preferring the boundary when inside. */
-  const closestPointOnPlayerCard = useCallback((clientX: number, clientY: number, playerId: string) => {
-    const cards = Array.from(
-      document.querySelectorAll(`[data-player-card="${playerId}"]`)
-    ) as HTMLElement[];
-    const card =
-      cards.find((el) => {
-        const rect = el.getBoundingClientRect();
-        return el.offsetParent !== null && rect.width > 0 && rect.height > 0;
-      }) || null;
-    if (!card) return null;
-
-    const r = card.getBoundingClientRect();
-    const { left, right, top, bottom } = r;
-
-    const outside = clientX < left || clientX > right || clientY < top || clientY > bottom;
-    if (outside) {
-      return {
-        x: Math.min(Math.max(clientX, left), right),
-        y: Math.min(Math.max(clientY, top), bottom),
-      };
-    }
-
-    const dl = clientX - left;
-    const dr = right - clientX;
-    const dt = clientY - top;
-    const db = bottom - clientY;
-    const nearest = Math.min(dl, dr, dt, db);
-    if (nearest === dl) return { x: left, y: clientY };
-    if (nearest === dr) return { x: right, y: clientY };
-    if (nearest === dt) return { x: clientX, y: top };
-    return { x: clientX, y: bottom };
-  }, []);
-
-  const getDealerHomePoint = useCallback((fromPoint?: { x: number; y: number } | null) => {
-    if (!activeDealerLikePlayerId) return null;
-
-    const origin = fromPoint ?? (dealerChipPosRef.current.visible ? dealerChipPosRef.current : null);
-    if (origin) {
-      const nearest = closestPointOnPlayerCard(origin.x, origin.y, activeDealerLikePlayerId);
-      if (nearest) return nearest;
-    }
-
-    const anchors = Array.from(
-      document.querySelectorAll(`[data-dealer-anchor="${activeDealerLikePlayerId}"]`)
-    ) as HTMLElement[];
-    const anchor =
-      anchors.find((el) => {
-        const rect = el.getBoundingClientRect();
-        return el.offsetParent !== null && rect.bottom > 0 && rect.right > 0;
-      }) || null;
-    if (anchor) {
-      const anchorRect = anchor.getBoundingClientRect();
-      return {
-        x: anchorRect.left + anchorRect.width / 2,
-        y: anchorRect.top + anchorRect.height / 2,
-      };
-    }
-
-    const card = document.querySelector(`[data-player-card="${activeDealerLikePlayerId}"]`) as HTMLElement | null;
-    if (card) {
-      const r = card.getBoundingClientRect();
-      return closestPointOnPlayerCard(r.left + r.width / 2, r.top, activeDealerLikePlayerId);
-    }
-
-    return null;
-  }, [activeDealerLikePlayerId, closestPointOnPlayerCard]);
-
-  /** Slowly ease the chip toward the dealer player (no hard snap). */
-  const releaseDealerToPlayer = useCallback((fromPoint?: { x: number; y: number }) => {
-    cancelDealerReturn();
-    if (dealerDraggingRef.current) return;
-
-    const start = fromPoint ?? (dealerChipPosRef.current.visible ? dealerChipPosRef.current : null);
-    const target = getDealerHomePoint(start);
-    if (!target) {
-      setDealerChipPos((prev) => ({ ...prev, visible: false }));
-      return;
-    }
-
-    if (!start || !dealerChipPosRef.current.visible) {
-      const next = { x: target.x, y: target.y, visible: true };
-      dealerChipPosRef.current = next;
-      setDealerChipPos(next);
-      return;
-    }
-
-    const durationMs = 1600;
-    const startX = start.x;
-    const startY = start.y;
-    const startTime = performance.now();
-
-    const tick = (now: number) => {
-      if (dealerDraggingRef.current) {
-        dealerReturnRafRef.current = null;
-        return;
-      }
-      const t = Math.min(1, (now - startTime) / durationMs);
-      // Smooth ease-out cubic — slow release into place
-      const eased = 1 - (1 - t) ** 3;
-      const next = {
-        x: startX + (target.x - startX) * eased,
-        y: startY + (target.y - startY) * eased,
-        visible: true,
-      };
-      dealerChipPosRef.current = next;
-      setDealerChipPos(next);
-      if (t < 1) {
-        dealerReturnRafRef.current = requestAnimationFrame(tick);
-      } else {
-        dealerReturnRafRef.current = null;
-      }
-    };
-
-    dealerReturnRafRef.current = requestAnimationFrame(tick);
-  }, [cancelDealerReturn, getDealerHomePoint]);
-
-  const updateDealerChipPosition = useCallback((fromPoint?: { x: number; y: number }, animate = false) => {
-    if (dealerDraggingRef.current) return;
-    if (!activeDealerLikePlayerId) {
-      cancelDealerReturn();
-      setDealerChipPos((prev) => ({ ...prev, visible: false }));
-      return;
-    }
-
-    if (animate && dealerChipPosRef.current.visible) {
-      releaseDealerToPlayer(fromPoint ?? dealerChipPosRef.current);
-      return;
-    }
-
-    cancelDealerReturn();
-    const home = getDealerHomePoint(fromPoint ?? (dealerChipPosRef.current.visible ? dealerChipPosRef.current : null));
-    if (!home) {
-      setDealerChipPos((prev) => ({ ...prev, visible: false }));
-      return;
-    }
-    const next = { x: home.x, y: home.y, visible: true };
-    dealerChipPosRef.current = next;
-    setDealerChipPos(next);
-  }, [activeDealerLikePlayerId, cancelDealerReturn, getDealerHomePoint, releaseDealerToPlayer]);
-
-  const handleDealerPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    e.stopPropagation();
-    cancelDealerReturn();
-    dealerDragOffsetRef.current = {
-      x: e.clientX - dealerChipPos.x,
-      y: e.clientY - dealerChipPos.y,
-    };
-    dealerDraggingRef.current = true;
-    setDealerChipDragging(true);
-    e.currentTarget.setPointerCapture(e.pointerId);
-  };
-
-  const handleDealerPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!dealerDraggingRef.current || !dealerDragOffsetRef.current) return;
-    const next = {
-      x: e.clientX - dealerDragOffsetRef.current.x,
-      y: e.clientY - dealerDragOffsetRef.current.y,
-      visible: true,
-    };
-    dealerChipPosRef.current = next;
-    setDealerChipPos(next);
-  };
-
-  const handleDealerPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!dealerDraggingRef.current) return;
-    dealerDraggingRef.current = false;
-    dealerDragOffsetRef.current = null;
-    setDealerChipDragging(false);
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    }
-    releaseDealerToPlayer({
-      x: dealerChipPosRef.current.x,
-      y: dealerChipPosRef.current.y,
-    });
-  };
-
-  useEffect(() => {
-    // Dealer / layout change: ease toward the new player
-    updateDealerChipPosition(undefined, true);
-    const timeout1 = window.setTimeout(() => updateDealerChipPosition(undefined, true), 60);
-    const timeout2 = window.setTimeout(() => updateDealerChipPosition(undefined, true), 220);
-    const handleMove = () => updateDealerChipPosition(undefined, false);
-    window.addEventListener('resize', handleMove);
-    window.addEventListener('scroll', handleMove, true);
-    return () => {
-      window.clearTimeout(timeout1);
-      window.clearTimeout(timeout2);
-      window.removeEventListener('resize', handleMove);
-      window.removeEventListener('scroll', handleMove, true);
-      cancelDealerReturn();
-    };
-  }, [updateDealerChipPosition, cancelDealerReturn, game?.roundNumber, activeDealerLikePlayerId, game?.players, useMobileLayout]);
 
   // Update audio service when mute state changes
   useEffect(() => {
@@ -744,7 +645,7 @@ const GameTable: React.FC<GameTableProps> = ({
           onGameUpdate: (updatedGame) => {
             console.log("WebSocket game update received:", updatedGame);
             if (localPlayerId && !updatedGame.players.some((p) => p.id === localPlayerId)) {
-              onBack?.();
+              onBackRef.current?.();
               return;
             }
             updatedGame.players.forEach((player) => {
@@ -752,25 +653,18 @@ const GameTable: React.FC<GameTableProps> = ({
                 aiService.registerAIPlayer(player.id, player.name);
               }
             });
-            setGame((prev) => {
-              const next = withStableMultiplayerFlag(updatedGame);
-              // In multiplayer with hidden dice, preserve already-fetched local player dice
-              // so broadcasts don't wipe them out between getMyDice refreshes.
-              if (prev && localPlayerId && next.isMultiplayer && !next.showAllDice && next.state === 'IN_PROGRESS') {
-                const prevLocal = prev.players.find(p => p.id === localPlayerId);
-                const nextLocal = next.players.find(p => p.id === localPlayerId);
-                if (prevLocal && nextLocal && prevLocal.dice.length > 0 && prevLocal.dice.length === nextLocal.diceCount) {
-                  return { ...next, players: next.players.map(p => p.id === localPlayerId ? { ...p, dice: prevLocal.dice } : p) };
-                }
-              }
-              return next;
-            });
+            applyIncomingGame(updatedGame);
           },
           onPlayerLeft: (playerName) => {
             setPlayerLeftNotification(playerName);
           },
           onGameCancelled: () => {
-            onBack?.();
+            onBackRef.current?.();
+          },
+          onError: (message) => {
+            setError(message);
+            clearActionLock();
+            void syncFromServer();
           },
         });
       } catch (error) {
@@ -791,7 +685,7 @@ const GameTable: React.FC<GameTableProps> = ({
       });
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gameId, localPlayerId, withStableMultiplayerFlag]);
+  }, [gameId, localPlayerId, applyIncomingGame, clearActionLock, syncFromServer]);
 
   // Handle bid display and betting delay when round ends or showAllDice changes
   useEffect(() => {
@@ -851,94 +745,18 @@ const GameTable: React.FC<GameTableProps> = ({
     return () => clearInterval(interval);
   }, [gameId, localPlayerId, isMultiplayerGame, game?.state]);
 
-  // Polling fallback for all games (in case WebSocket fails)
+  // Polling fallback / periodic reconciliation (in case WebSocket fails or misses a frame).
+  // Stale responses are discarded by the revision guard in applyIncomingGame.
   useEffect(() => {
     const currentGame = gameRef.current;
-    console.log("Polling useEffect triggered:", {
-      gameId,
-      localPlayerId,
-    });
-    if (currentGame && gameId && localPlayerId) {
-      console.log("Starting polling for game:", gameId);
-      const pollInterval = setInterval(async () => {
-        try {
-          console.log("Polling game updates for game:", gameId);
-          const updatedGame = await gameApi.getMultiplayerGame(gameId, localPlayerId);
-          const previousGame = gameRef.current;
-
-          if (localPlayerId && !updatedGame.players.some((p) => p.id === localPlayerId)) {
-            onBack?.();
-            return;
-          }
-
-          console.log(
-            "Polled game state:",
-            updatedGame.state,
-            "currentPlayerId:",
-            updatedGame.currentPlayerId,
-            "myPlayerId:",
-            localPlayerId
-          );
-
-          // Check if showAllDice state changed
-          if (previousGame && previousGame.showAllDice !== updatedGame.showAllDice) {
-            console.log(
-              "🟠 SHOW_ALL_DICE CHANGE DETECTED! Old:",
-              previousGame.showAllDice,
-              "New:",
-              updatedGame.showAllDice,
-              "at",
-              new Date().toISOString()
-            );
-          }
-
-          // Check if the current player has changed
-          if (previousGame && previousGame.currentPlayerId !== updatedGame.currentPlayerId) {
-            console.log(
-              "🎯 TURN CHANGE DETECTED! Old:",
-              previousGame.currentPlayerId,
-              "New:",
-              updatedGame.currentPlayerId
-            );
-          }
-
-          setGame((prev) => {
-            const next = withStableMultiplayerFlag(updatedGame);
-            // In multiplayer with hidden dice, preserve already-fetched local player dice
-            // so the 1-second polling cycle doesn't wipe them out between getMyDice refreshes.
-            if (prev && localPlayerId && next.isMultiplayer && !next.showAllDice && next.state === 'IN_PROGRESS') {
-              const prevLocal = prev.players.find(p => p.id === localPlayerId);
-              const nextLocal = next.players.find(p => p.id === localPlayerId);
-              if (prevLocal && nextLocal && prevLocal.dice.length > 0 && prevLocal.dice.length === nextLocal.diceCount) {
-                return { ...next, players: next.players.map(p => p.id === localPlayerId ? { ...p, dice: prevLocal.dice } : p) };
-              }
-            }
-            return next;
-          });
-        } catch (err: unknown) {
-          console.error("Error polling game updates:", err);
-          // Game was removed (e.g. cancelled after last player left) -> return to lobby
-          if (err && typeof err === 'object' && 'response' in err) {
-            const axErr = err as { response?: { status?: number } };
-            if (axErr.response?.status === 404) {
-              onBack?.();
-            }
-          }
-        }
-      }, 1000); // Poll every 1 second for faster updates
-
-      return () => {
-        console.log("Clearing polling interval for game:", gameId);
-        clearInterval(pollInterval);
-      };
-    } else {
-      console.log("Polling not started - conditions not met:", {
-        hasGame: !!currentGame,
-        hasLocalPlayerId: !!localPlayerId,
-      });
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gameId, localPlayerId, withStableMultiplayerFlag]);
+    if (!currentGame || !gameId || !localPlayerId) return;
+    const pollInterval = setInterval(() => {
+      void syncFromServer();
+    }, 1000);
+    return () => {
+      clearInterval(pollInterval);
+    };
+  }, [gameId, localPlayerId, syncFromServer]);
 
   // Clear pending action when round ends (actual tracking is done in the next useEffect for all actions)
   useEffect(() => {
@@ -1007,18 +825,34 @@ const GameTable: React.FC<GameTableProps> = ({
   };
 
   const refreshGame = useCallback(async () => {
-    if (!game) return;
+    const currentGame = gameRef.current;
+    if (!currentGame) return;
 
     try {
-      const gameResponse = await gameApi.getGame(game.id, localPlayerId);
-      setGame(withStableMultiplayerFlag(gameResponse));
+      const gameResponse = await gameApi.getGame(currentGame.id, localPlayerId);
+      applyIncomingGame(gameResponse as Game);
     } catch (err) {
       console.error("Error refreshing game:", err);
     }
-  }, [game, localPlayerId]);
+  }, [localPlayerId, applyIncomingGame]);
 
   const handleAction = async (action: string, data?: any) => {
     if (!game || !localPlayerId) return;
+    // Ignore duplicate taps while the previous action is still being confirmed by the server.
+    if (actionLockRef.current) return;
+    actionLockRef.current = true;
+    actionBaseRevisionRef.current = typeof game.revision === 'number' ? game.revision : null;
+    actionBaseSignatureRef.current = gameActionSignature(game);
+    setActionPending(true);
+    if (actionTimeoutRef.current) clearTimeout(actionTimeoutRef.current);
+    // Safety net: if the socket response is lost, reconcile via REST and never leave controls locked.
+    actionTimeoutRef.current = setTimeout(() => {
+      actionTimeoutRef.current = null;
+      void syncFromServer();
+      setTimeout(() => {
+        if (actionLockRef.current) clearActionLock();
+      }, 700);
+    }, 1100);
 
     setIsLoading(true);
     setError("");
@@ -1055,7 +889,11 @@ const GameTable: React.FC<GameTableProps> = ({
 
       const sentViaWebSocket = webSocketService.sendAction(actionName, data, localPlayerId);
 
-      if (!sentViaWebSocket) {
+      if (sentViaWebSocket) {
+        // Fast reconciliation: if the WebSocket push is delayed or missed, a quick REST snapshot
+        // catches up without waiting for the next 1s poll tick.
+        scheduleQuickSync(200);
+      } else {
         console.warn('⚠️ WebSocket unavailable, falling back to REST for action:', action);
         if (action === 'bid' && data) {
           const response = await gameApi.makeBid(game.id, {
@@ -1064,19 +902,20 @@ const GameTable: React.FC<GameTableProps> = ({
             faceValue: data.faceValue,
           });
           if (response?.game) {
-            setGame(withStableMultiplayerFlag(response.game));
+            applyIncomingGame(response.game as Game);
           }
         } else if (action === 'doubt') {
           const response = await gameApi.doubtBid(game.id, { playerId: localPlayerId });
           if (response?.game) {
-            setGame(withStableMultiplayerFlag(response.game));
+            applyIncomingGame(response.game as Game);
           }
         } else if (action === 'spotOn') {
           const response = await gameApi.spotOn(game.id, { playerId: localPlayerId });
           if (response?.game) {
-            setGame(withStableMultiplayerFlag(response.game));
+            applyIncomingGame(response.game as Game);
           }
         }
+        clearActionLock();
       }
 
       // Track doubt/spot-on actions immediately when button is pressed
@@ -1105,6 +944,7 @@ const GameTable: React.FC<GameTableProps> = ({
       if (game) {
         refreshGame();
       }
+      clearActionLock();
     } finally {
       setIsLoading(false);
     }
@@ -1182,329 +1022,40 @@ const GameTable: React.FC<GameTableProps> = ({
   const snugMobileLayout = useMobileLayout && opponentsInTurnOrder.length >= 3;
 
   return (
-    <div ref={tableRef} className="game-table relative w-full h-screen overflow-hidden select-none text-[#f7f3e8]" style={{ backgroundColor: 'var(--felt-bg)' }}>
-      {/* Background */}
-      <div
-        className="absolute inset-0 bg-center bg-no-repeat bg-cover opacity-30"
-        style={{ backgroundImage: "url(resources/bg.webp)" }}
+    <div
+      ref={tableRef}
+      className="game-table relative w-full h-screen overflow-hidden select-none text-[#f7f3e8]"
+      style={{ backgroundColor: 'var(--felt-bg)' }}
+      onPointerDown={(e) => {
+        const target = e.target as HTMLElement | null;
+        if (!target || target.tagName === 'CANVAS') return;
+        if (target.closest('input, textarea, select')) return;
+        if (target.closest('button, a, [role="button"]')) {
+          audioService.playTick();
+        }
+      }}
+    >
+      <PixiTable
+        game={game}
+        localPlayerId={localPlayerId}
+        t={t}
+        animationsEnabled={animationsEnabled}
+        disabled={isLoading || bettingDisabled || actionPending}
+        showBidDisplay={showBidDisplay}
+        themeVersion={`${colorScheme}-${fontSize}`}
+        matchpoint={
+          showMatchpoint && matchpointPlayerId
+            ? { mode: matchpointMode, playerId: matchpointPlayerId }
+            : null
+        }
+        playerLeftNotification={playerLeftNotification}
+        callbacks={{
+          onBid: (quantity, faceValue) => handleAction("bid", { quantity, faceValue }),
+          onDoubt: () => handleAction("doubt"),
+          onSpotOn: () => handleAction("spotOn"),
+          onContinue: handleGameEndContinue,
+        }}
       />
-
-      {/* Mobile/Tablet Layout - Clean Vertical Stack with fixed bottom elements */}
-      <div className="lg:hidden flex flex-col h-screen">
-        {/* Scrollable content area - opponents and results/bid display */}
-        <div className={`flex-1 overflow-y-auto pt-14 ${snugMobileLayout ? "pb-72" : "pb-80"}`}>
-          {/* Opponent Players - Top section with natural flow, below header */}
-          <div className={snugMobileLayout ? "px-2" : "px-3"}>
-            <div className={`grid grid-cols-2 items-start ${snugMobileLayout ? "gap-1" : "gap-2"}`}>
-              {opponentsInTurnOrder.map((opponent, index) => {
-                const previousRoundPlayer = game.previousRoundPlayers?.find(
-                  (p) => p.id === opponent.id
-                );
-                const originalIndex = game.players.findIndex(
-                  (p) => p.id === opponent.id
-                );
-                return (
-                  <OpponentPlayer
-                    key={opponent.id}
-                    player={opponent}
-                    players={game.players}
-                    position={index}
-                    isMyTurn={game.currentPlayerId === opponent.id}
-                    isDealer={false}
-                    showDice={
-                      game.showAllDice ||
-                      game.state === "ROUND_ENDED" ||
-                      game.winner !== null
-                    }
-                    previousBid={shouldShowPreviousBid ? game.previousBid : null}
-                    totalOpponents={opponentsInTurnOrder.length}
-                    previousRoundPlayer={previousRoundPlayer}
-                    isMobile={useMobileLayout}
-                    playerIndex={originalIndex}
-                    isRoundEnded={roundEnded}
-                    isRoundLoser={game.lastEliminatedPlayerId === opponent.id}
-                    isRoundWinner={game.winner === opponent.id}
-                    compactMobile={snugMobileLayout}
-                    landscapeMobile={useMobileLayout && isLandscape}
-                  />
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Mobile Bid Display - Below opponents (when no results showing) */}
-          {/* When the info panel is open, render as a fixed element below the panel so it isn't covered */}
-          {currentBidFromActivePlayer &&
-            game.state !== "ROUND_ENDED" &&
-            !game.showAllDice &&
-            showBidDisplay &&
-            !tabletLandscapeStack &&
-            (() => {
-              const bidNode = (
-                <BidDisplay
-                  currentBid={currentBidFromActivePlayer}
-                  currentPlayerId={game.currentPlayerId}
-                  players={game.players}
-                  roundNumber={game.roundNumber}
-                  winner={game.winner || undefined}
-                  isMobile={useMobileLayout}
-                  stacked={false}
-                />
-              );
-              return isHistoryOpen && historyPanelBottom > 0 ? (
-                <div
-                  className={`fixed left-0 right-0 z-40 ${snugMobileLayout ? "px-1.5" : "px-2"}`}
-                  style={{ top: historyPanelBottom + 8 }}
-                >
-                  {bidNode}
-                </div>
-              ) : (
-                <div
-                  className={`${snugMobileLayout ? "px-1.5 py-0.5" : "px-2 py-1"} ${portraitTablet ? "flex justify-center" : ""}`}
-                >
-                  {bidNode}
-                </div>
-              );
-            })()}
-
-          {/* Mobile Game Result Display - Below opponents */}
-          {game.showAllDice && (
-            <div className={snugMobileLayout ? "px-1.5 py-0.5" : "px-2 py-1"}>
-              <GameResultDisplay
-                game={game}
-                currentPlayerId={localPlayerId}
-                variant="inline"
-                compact={snugMobileLayout}
-              />
-            </div>
-          )}
-
-        </div>
-
-        {/* Tablet landscape: bid readout centered above bidding controls, both above local player */}
-        {tabletLandscapeStack &&
-          showBidDisplay &&
-          !game.showAllDice &&
-          game.state !== "ROUND_ENDED" && (
-            <div
-              className="fixed left-1/2 z-[1000] flex flex-col items-center gap-1 pointer-events-none bottom-[5.5rem] w-[min(100vw-1rem,28rem)] max-w-[min(100vw-1rem,28rem)] px-2 -translate-x-1/2"
-            >
-              {currentBidFromActivePlayer && (
-                <div className="pointer-events-auto w-full">
-                  <BidDisplay
-                    currentBid={currentBidFromActivePlayer}
-                    currentPlayerId={game.currentPlayerId}
-                    players={game.players}
-                    roundNumber={game.roundNumber}
-                    winner={game.winner || undefined}
-                    isMobile={useMobileLayout}
-                    stacked
-                  />
-                </div>
-              )}
-              {localPlayer && !localPlayer.eliminated && (
-                <div className="pointer-events-auto w-full">
-                  <BidSelector
-                    currentBid={game.currentBid}
-                    previousBid={game.previousBid}
-                    onBidSelect={(quantity, faceValue) =>
-                      handleAction("bid", { quantity, faceValue })
-                    }
-                    onDoubt={() => handleAction("doubt")}
-                    onSpotOn={() => handleAction("spotOn")}
-                    disabled={isLoading || bettingDisabled}
-                    isMobile={useMobileLayout}
-                    stacked
-                    canBid={isMyTurn()}
-                    localPlayerId={localPlayerId}
-                  />
-                </div>
-              )}
-            </div>
-          )}
-
-        {/* Bid Selector — always visible for active players (Doubt off-turn; full grid on turn) */}
-        {showBidDisplay &&
-          localPlayer &&
-          !localPlayer.eliminated &&
-          !tabletLandscapeStack && (
-            <div
-              className={`fixed left-0 right-0 z-[45] flex bottom-24 ${portraitTablet ? "justify-center" : ""} ${snugMobileLayout ? "px-1.5" : "px-2"}`}
-            >
-              <BidSelector
-                currentBid={game.currentBid}
-                previousBid={game.previousBid}
-                onBidSelect={(quantity, faceValue) =>
-                  handleAction("bid", { quantity, faceValue })
-                }
-                onDoubt={() => handleAction("doubt")}
-                onSpotOn={() => handleAction("spotOn")}
-                disabled={isLoading || bettingDisabled}
-                isMobile={useMobileLayout}
-                canBid={isMyTurn()}
-                localPlayerId={localPlayerId}
-              />
-            </div>
-          )}
-
-        {/* Local Player - Fixed to bottom */}
-        {localPlayer && (
-          <div
-            className="fixed bottom-0 left-0 right-0 z-[1200]"
-            style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
-          >
-            <LocalPlayer
-              player={localPlayer}
-              players={game.players}
-              isMyTurn={isMyTurn()}
-              isDealer={false}
-              onAction={handleAction}
-              disabled={isLoading || bettingDisabled}
-              currentBid={game.currentBid}
-              previousBid={shouldShowPreviousBid ? game.previousBid : null}
-              isMobile={useMobileLayout}
-              isRoundEnded={roundEnded}
-              isRoundLoser={game.lastEliminatedPlayerId === localPlayer.id}
-              isRoundWinner={game.winner === localPlayer.id}
-              landscapeMobile={useMobileLayout && isLandscape}
-            />
-          </div>
-        )}
-      </div>
-
-      {/* Desktop Layout */}
-      <div className="hidden lg:block">
-        {/* Current bid — independent, centered above the dock */}
-        {showBidDisplay &&
-          game.state !== "ROUND_ENDED" &&
-          !game.showAllDice &&
-          !game.gameWinner && (
-            <BidDisplay
-              currentBid={currentBidFromActivePlayer}
-              currentPlayerId={game.currentPlayerId}
-              players={game.players}
-              roundNumber={game.roundNumber}
-              winner={game.winner || undefined}
-              isMobile={false}
-              draggable
-              dragPosition={bidDisplayDragPos}
-              onDragPositionChange={setBidDisplayDragPos}
-              statusLabel={
-                localPlayer?.eliminated
-                  ? t("game.waitingForNextRound")
-                  : isMyTurn()
-                    ? t("game.yourTurn")
-                    : (() => {
-                        const turnPlayer = game.players.find(
-                          (p) => p.id === game.currentPlayerId
-                        );
-                        return turnPlayer
-                          ? t("game.playersTurn", { name: turnPlayer.name })
-                          : t("game.waitingForTurn");
-                      })()
-              }
-            />
-          )}
-
-        {/* Local player + bid selector — one centered dock */}
-        {localPlayer && !game.gameWinner && (
-          <DesktopPlayerDock
-            dragPosition={playerDockDragPos}
-            onDragPositionChange={setPlayerDockDragPos}
-            playerSlot={
-              <LocalPlayer
-                player={localPlayer}
-                players={game.players}
-                isMyTurn={isMyTurn()}
-                isDealer={false}
-                onAction={handleAction}
-                disabled={isLoading || bettingDisabled}
-                currentBid={game.currentBid}
-                previousBid={shouldShowPreviousBid ? game.previousBid : null}
-                isRoundEnded={roundEnded}
-                isRoundLoser={game.lastEliminatedPlayerId === localPlayer.id}
-                isRoundWinner={game.winner === localPlayer.id}
-                compactDesktopLandscape={isLandscape}
-                docked
-              />
-            }
-          >
-            {!localPlayer.eliminated && showBidDisplay && (
-              <BidSelector
-                currentBid={game.currentBid}
-                previousBid={shouldShowPreviousBid ? game.previousBid : null}
-                onBidSelect={(quantity, faceValue) =>
-                  handleAction("bid", { quantity, faceValue })
-                }
-                onDoubt={() => handleAction("doubt")}
-                onSpotOn={() => handleAction("spotOn")}
-                disabled={isLoading || bettingDisabled}
-                isMobile={false}
-                stacked
-                compactDesktopLandscape={isLandscape}
-                canBid={isMyTurn()}
-                localPlayerId={localPlayerId}
-              />
-            )}
-          </DesktopPlayerDock>
-        )}
-
-        {/* Opponents */}
-        {opponentsInTurnOrder.map((opponent, index) => {
-          const previousRoundPlayer = game.previousRoundPlayers?.find(
-            (p) => p.id === opponent.id
-          );
-          const originalIndex = game.players.findIndex(
-            (p) => p.id === opponent.id
-          );
-          console.log(`GameTable - Opponent ${opponent.name}:`, {
-            showAllDice: game.showAllDice,
-            state: game.state,
-            winner: game.winner,
-            playerIndex: originalIndex,
-            previousRoundPlayer: previousRoundPlayer
-              ? {
-                  id: previousRoundPlayer.id,
-                  name: previousRoundPlayer.name,
-                  dice: previousRoundPlayer.dice,
-                }
-              : null,
-            previousRoundPlayers: game.previousRoundPlayers?.map((p) => ({
-              id: p.id,
-              name: p.name,
-              dice: p.dice,
-            })),
-          });
-          return (
-            <OpponentPlayer
-              key={opponent.id}
-              player={opponent}
-              players={game.players}
-              position={index}
-              isMyTurn={game.currentPlayerId === opponent.id}
-              isDealer={false}
-              showDice={
-                game.showAllDice ||
-                game.state === "ROUND_ENDED" ||
-                game.winner !== null
-              }
-              previousBid={shouldShowPreviousBid ? game.previousBid : null}
-              totalOpponents={opponentsInTurnOrder.length}
-              previousRoundPlayer={previousRoundPlayer}
-              playerIndex={originalIndex}
-              isRoundEnded={roundEnded}
-              isRoundLoser={game.lastEliminatedPlayerId === opponent.id}
-              isRoundWinner={game.winner === opponent.id}
-              compactDesktopLandscape={isLandscape}
-            />
-          );
-        })}
-      </div>
-
-      {/* Game Result Display - Desktop only */}
-      <div className="hidden lg:block">
-        <GameResultDisplay game={game} currentPlayerId={localPlayerId} />
-      </div>
 
       {/* Error Display - Only show critical errors, not WebSocket warnings */}
       {error &&
@@ -1518,15 +1069,18 @@ const GameTable: React.FC<GameTableProps> = ({
 
       {/* Top Header Bar - Absolute positioning for both mobile and desktop */}
       <div className="absolute top-0 left-0 right-0 z-50 p-2 md:p-4">
-        <div className="mx-auto rounded-full menu-shell menu-header-shell shadow-2xl">
+        <div className="mx-auto rounded-full menu-shell menu-header-shell game-topbar-shell shadow-2xl">
           <div className="menu-header-row">
           <div>
             <button
               onClick={() => setIsMuted(!isMuted)}
-              className="rounded-full menu-pill menu-pill-fixed menu-pill-icon font-medium shadow"
+              onMouseEnter={(e) => playHoverPop(e.currentTarget)}
+              className="rounded-full menu-pill menu-pill-fixed menu-pill-icon font-medium shadow touch-manipulation"
               aria-label={isMuted ? "Unmute" : "Mute"}
             >
-              {isMuted ? "🔇" : "🔊"}
+              <span className="w-5 h-5 block">
+                {isMuted ? <VolumeOffIcon /> : <VolumeOnIcon />}
+              </span>
             </button>
           </div>
 
@@ -1534,6 +1088,7 @@ const GameTable: React.FC<GameTableProps> = ({
             <div className="relative" ref={gameSettingsAnchorRef}>
               <button
                 type="button"
+                onMouseEnter={(e) => playHoverPop(e.currentTarget)}
                 onClick={() =>
                   setShowSettings((prev) => {
                     const next = !prev;
@@ -1550,7 +1105,9 @@ const GameTable: React.FC<GameTableProps> = ({
                 aria-label="Settings"
                 aria-expanded={showSettings}
               >
-                ⚙
+                <span className="w-5 h-5 block">
+                  <SettingsIcon />
+                </span>
               </button>
               <SettingsPanel
                 isOpen={showSettings}
@@ -1576,6 +1133,7 @@ const GameTable: React.FC<GameTableProps> = ({
               <div className="relative">
                 <button
                   type="button"
+                  onMouseEnter={(e) => playHoverPop(e.currentTarget)}
                   onClick={() => {
                     audioService.playRaise();
                     setShowChat((prev) => {
@@ -1586,42 +1144,19 @@ const GameTable: React.FC<GameTableProps> = ({
                       return next;
                     });
                   }}
-                  className={`rounded-full menu-pill menu-pill-fixed font-medium shadow touch-manipulation min-h-[44px] relative flex items-center justify-center gap-1.5 ${
-                    useMobileLayout ? 'menu-pill-icon min-w-[44px]' : 'menu-pill-label px-3'
-                  } ${
+                  className={`rounded-full menu-pill menu-pill-fixed menu-pill-icon font-medium shadow touch-manipulation relative flex items-center justify-center ${
                     Math.max(0, countIncomingMessages(game.chatMessages) - lastSeenChatCount) > 0 ? 'animate-pulse' : ''
                   }`}
                   aria-label={useMobileLayout ? t('game.chat') : `${t('game.pressEnterToChat')} Enter ${t('game.pressEnterToChatSuffix')}`}
                   aria-expanded={showChat}
-                  style={{
-                    ...(showChat ? { backgroundColor: 'var(--menu-button-hover-bg)', borderColor: 'var(--game-border-strong)' } : {})
-                  }}
+                  title={useMobileLayout ? t('game.chat') : `${t('game.pressEnterToChat')} Enter ${t('game.pressEnterToChatSuffix')}`}
                 >
-                  {useMobileLayout ? (
-                    <span className="w-5 h-5 transition-transform" style={{ color: showChat ? 'var(--game-accent-text)' : 'var(--menu-button-text)' }}>
-                      <ChatIcon />
-                    </span>
-                  ) : showChat ? (
-                    <span className="w-5 h-5" style={{ color: 'var(--game-accent-text)' }}>
-                      <ChatIcon />
-                    </span>
-                  ) : (
-                    <span className="flex items-center gap-1.5 text-[13px] whitespace-nowrap" style={{ color: 'var(--menu-button-text)' }}>
-                      <span>{t('game.pressEnterToChat')}</span>
-                      <kbd
-                        className="inline-flex items-center justify-center min-w-[1.35rem] h-5 px-1 rounded border text-[11px] font-semibold leading-none"
-                        style={{
-                          borderColor: 'var(--menu-border)',
-                          backgroundColor: 'var(--menu-button-hover-bg)',
-                          color: 'var(--menu-button-text)',
-                        }}
-                        aria-hidden
-                      >
-                        ↵
-                      </kbd>
-                      <span>{t('game.pressEnterToChatSuffix')}</span>
-                    </span>
-                  )}
+                  <span
+                    className="w-5 h-5 transition-transform"
+                    style={{ color: showChat ? 'var(--game-accent-text)' : 'var(--game-text)' }}
+                  >
+                    <ChatIcon />
+                  </span>
                   {(() => {
                     const unread = Math.max(0, countIncomingMessages(game.chatMessages) - lastSeenChatCount);
                     return unread > 0 ? (
@@ -1642,11 +1177,26 @@ const GameTable: React.FC<GameTableProps> = ({
                   chatOpen={showChat}
                   compact={useMobileLayout}
                 />
+                <ChatPanel
+                  isOpen={showChat}
+                  onClose={() => setShowChat(false)}
+                  messages={game.chatMessages ?? []}
+                  playerId={localPlayerId}
+                  playerName={game.players.find(p => p.id === localPlayerId)?.name ?? ''}
+                  gameId={game.id}
+                  isMobile={useMobileLayout}
+                  variant="popover"
+                  playerColors={game.players.reduce((acc, player) => {
+                    acc[player.id] = player.color ? getPlayerColorFromString(player.color) : '#f5d98f';
+                    return acc;
+                  }, {} as Record<string, string>)}
+                />
               </div>
             )}
 
             <div className="relative">
               <button
+                onMouseEnter={(e) => playHoverPop(e.currentTarget)}
                 onClick={() => {
                   if (!isHistoryOpen) {
                     setShowSettings(false);
@@ -1658,7 +1208,8 @@ const GameTable: React.FC<GameTableProps> = ({
                   setIsHistoryOpen(!isHistoryOpen);
                   setShowRulesTooltip(false);
                 }}
-                className="rounded-full menu-pill menu-pill-fixed menu-pill-label font-medium shadow min-w-0 max-w-[42vw] md:max-w-none overflow-hidden text-ellipsis"
+                className="rounded-full menu-pill menu-pill-fixed menu-pill-label font-medium shadow touch-manipulation min-w-0 max-w-[42vw] md:max-w-none overflow-hidden text-ellipsis"
+                aria-expanded={isHistoryOpen}
               >
                 {t("game.gameInfo")}
               </button>
@@ -1676,30 +1227,14 @@ const GameTable: React.FC<GameTableProps> = ({
             compact
             closeSignal={languageCloseSignal}
             onOpenChange={setIsLanguageOpen}
-            buttonClassName="menu-pill menu-pill-fixed menu-pill-label shadow text-[13px]"
+            buttonClassName="menu-pill menu-pill-fixed menu-pill-label shadow touch-manipulation text-[13px]"
           />
           </div>
         </div>
 
-        {/* History + chat panels - desktop */}
-        {(!useMobileLayout && (isHistoryOpen || (isMultiplayerGame && showChat))) && (
+        {/* History panel - desktop */}
+        {!useMobileLayout && isHistoryOpen && (
           <div className="mt-1 md:mt-2 hidden lg:flex absolute top-36 right-4 z-40 items-start justify-end gap-3">
-            {isMultiplayerGame && showChat && (
-              <ChatPanel
-                isOpen={showChat}
-                onClose={() => setShowChat(false)}
-                messages={game.chatMessages ?? []}
-                playerId={localPlayerId}
-                playerName={game.players.find(p => p.id === localPlayerId)?.name ?? ''}
-                gameId={game.id}
-                isMobile={false}
-                variant="inline"
-                playerColors={game.players.reduce((acc, player) => {
-                  acc[player.id] = player.color ? getPlayerColorFromString(player.color) : '#f5d98f';
-                  return acc;
-                }, {} as Record<string, string>)}
-              />
-            )}
             {isHistoryOpen && (
               <div ref={historyPanelRef}>
                 <HistoryPanel
@@ -1728,7 +1263,7 @@ const GameTable: React.FC<GameTableProps> = ({
         )}
       </div>
 
-      {/* Leave Game Confirmation - always on top, styled like bid element */}
+      {/* Leave Game Confirmation */}
       {showLeaveConfirm && (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2 md:p-4 bg-black/50">
           <div
@@ -1742,6 +1277,7 @@ const GameTable: React.FC<GameTableProps> = ({
             <div className="flex gap-2 md:gap-3 justify-center">
               <button
                 onClick={async () => {
+                  audioService.playRaise();
                   setShowLeaveConfirm(false);
                   if (gameId && localPlayerId) {
                     try {
@@ -1769,215 +1305,11 @@ const GameTable: React.FC<GameTableProps> = ({
         </div>
       )}
 
-      {/* Game end overlay — keeps top bar + history visible */}
-      {game.gameWinner && (
-        <div className="absolute inset-0 z-[35] flex items-center justify-center pointer-events-none">
-          <div className="absolute inset-0 bg-black/50" />
-          {currentPlayerHasContinued ? (
-            <div
-              className="relative z-10 text-center rounded-3xl shadow-2xl border-4 p-10 max-w-md mx-4 pointer-events-auto"
-              style={{
-                backgroundColor: '#0f2a1b',
-                borderColor: '#8a6a1d',
-              }}
-            >
-              <div className="text-5xl mb-4">⏳</div>
-              <h2 className="text-2xl font-bold text-white mb-6">{t('game.waitingForOthers')}</h2>
-              <div className="space-y-3">
-                {game.players
-                  .filter((p) => !p.name.startsWith('AI ') && !p.name.startsWith('🧠AI ') && !p.name.startsWith('🎯AI '))
-                  .map((p) => {
-                    const hasContinued = playersContinued.includes(p.id);
-                    return (
-                      <div
-                        key={p.id}
-                        className={`flex items-center gap-3 px-4 py-2 rounded-xl ${
-                          hasContinued ? 'bg-[#1f3f2b] text-[#f5d98f]' : 'bg-[#163124] text-[#c6d4cb]'
-                        }`}
-                      >
-                        <span className="text-xl">{hasContinued ? '✅' : '⏳'}</span>
-                        <span className="font-semibold">{p.name}</span>
-                        {!hasContinued && (
-                          <span className="ml-auto text-xs opacity-70">{t('game.waitingForPlayerLabel')}</span>
-                        )}
-                      </div>
-                    );
-                  })}
-              </div>
-            </div>
-          ) : isCurrentPlayerGameWinner ? (
-            <div
-              className={`relative z-10 text-center rounded-2xl shadow-xl border px-8 py-8 max-w-md mx-4 pointer-events-auto ${animationsEnabled && !isDesktop ? 'animate-bounce-in' : ''}`}
-              style={{
-                backgroundColor: 'var(--game-surface)',
-                borderColor: 'var(--game-border)',
-              }}
-            >
-              {animationsEnabled && !isDesktop && (
-                <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
-                  {['👑', '🎊', '✨', '🎉', '🌟', '🎈'].map((emoji, i) => (
-                    <span
-                      key={i}
-                      className="absolute animate-float"
-                      style={{
-                        left: `${10 + i * 14}%`,
-                        top: `${8 + (i % 3) * 20}%`,
-                        animationDelay: `${i * 0.2}s`,
-                        fontSize: '22px',
-                        opacity: 0.85,
-                      }}
-                    >
-                      {emoji}
-                    </span>
-                  ))}
-                </div>
-              )}
-              <div
-                className={`mb-3 ${animationsEnabled && !isDesktop ? 'animate-float' : ''}`}
-                style={{ fontSize: isDesktop ? '2.5rem' : '5.5rem', lineHeight: 1 }}
-              >
-                👑
-              </div>
-              <h1 className="text-3xl font-bold mb-2" style={{ color: 'var(--game-accent-text)' }}>
-                {t('game.dobbelkoning')}
-              </h1>
-              <h2 className="text-xl font-semibold mb-4" style={{ color: 'var(--game-text)' }}>
-                {gameWinnerPlayer?.name || t('common.unknownPlayer')}
-              </h2>
-              <div
-                className="text-base font-semibold rounded-xl px-4 py-2.5 mb-6 border"
-                style={{
-                  color: 'var(--game-accent-text)',
-                  backgroundColor: 'var(--game-surface-soft)',
-                  borderColor: 'var(--game-border-strong)',
-                }}
-              >
-                {t('game.result.youWinGame')}
-              </div>
-              <button
-                onClick={handleGameEndContinue}
-                className="interactive-press px-6 py-3 rounded-xl font-bold text-base shadow border"
-                style={{
-                  backgroundColor: 'var(--game-surface-soft)',
-                  borderColor: 'var(--game-border-strong)',
-                  color: 'var(--game-accent-text)',
-                }}
-              >
-                {t('game.continue')}
-              </button>
-            </div>
-          ) : (
-            <div
-              className={`relative z-10 text-center rounded-2xl shadow-xl border px-8 py-8 max-w-md mx-4 pointer-events-auto ${animationsEnabled && !isDesktop ? 'animate-bounce-in' : ''}`}
-              style={{
-                backgroundColor: 'var(--game-surface)',
-                borderColor: 'var(--game-border)',
-              }}
-            >
-              {!isDesktop && <div className="text-4xl mb-3">😔</div>}
-              <h1
-                className="text-2xl md:text-3xl font-bold mb-3"
-                style={{ color: 'var(--game-accent-text)' }}
-              >
-                {t('game.result.opponentHasWonGame', {
-                  playerName: gameWinnerPlayer?.name || t('common.unknownPlayer'),
-                })}
-              </h1>
-              <div
-                className="text-base font-semibold rounded-xl px-4 py-2.5 mb-6 border"
-                style={{
-                  color: 'var(--game-accent-text)',
-                  backgroundColor: 'var(--game-surface-soft)',
-                  borderColor: 'var(--game-border-strong)',
-                }}
-              >
-                {t('game.result.youLoseGame')}
-              </div>
-              <button
-                onClick={handleGameEndContinue}
-                className="interactive-press px-6 py-3 rounded-xl font-bold text-base shadow border"
-                style={{
-                  backgroundColor: 'var(--game-surface-soft)',
-                  borderColor: 'var(--game-border-strong)',
-                  color: 'var(--game-accent-text)',
-                }}
-              >
-                {t('game.continue')}
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Matchpoint notification — centered on all viewports (incl. tablet) */}
-      {showMatchpoint && matchpointPlayerId && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center pointer-events-none p-4">
-          <div
-            className="border-4 rounded-2xl px-8 py-6 md:px-12 md:py-8 shadow-2xl max-w-[min(28rem,95vw)] w-full text-center animate-bounce-in pointer-events-auto"
-            style={{
-              backgroundColor: '#2e2417',
-              borderColor: '#f2c96d',
-              boxShadow: '0 0 40px 10px rgba(242, 201, 109, 0.6)',
-            }}
-          >
-            <div
-              className="text-4xl md:text-6xl font-extrabold mb-2 animate-pulse"
-              style={{
-                color: '#f2c96d',
-                textShadow: '0 0 20px rgba(242, 201, 109, 0.8)',
-              }}
-            >
-              {matchpointMode === 'overtime'
-                ? t('game.matchpointOvertimeTitle')
-                : 'MATCHPOINT!'}
-            </div>
-            <p className="text-lg md:text-2xl font-bold" style={{ color: '#f7f3e8' }}>
-              {game.players.find((p) => p.id === matchpointPlayerId)?.name ||
-                t('common.unknownPlayer')}
-            </p>
-            <p className="text-sm md:text-base mt-1" style={{ color: '#d9b45a' }}>
-              {matchpointMode === 'overtime'
-                ? t('game.matchpointOvertimeMessage')
-                : t('game.matchpointMessage')}
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* Player left notification - styled like bid element, compact on mobile */}
-      {playerLeftNotification && (
-        <div
-          className="fixed top-2 left-1/2 -translate-x-1/2 z-[9998] border-2 rounded-xl px-3 py-2 md:px-6 md:py-4 shadow-2xl max-w-[95vw]"
-          style={{ backgroundColor: 'var(--game-surface)', borderColor: 'var(--game-border-strong)' }}
-        >
-          <p className="text-center text-sm md:text-lg font-medium" style={{ color: 'var(--game-accent-text)' }}>
-            {t("game.playerLeftNotification", { playerName: playerLeftNotification })}
-          </p>
-        </div>
-      )}
-
       {/* Statistics Display Modal */}
       <StatisticsDisplay 
         isOpen={showStatistics}
         onClose={() => setShowStatistics(false)}
       />
-
-      {/* Chat Panel - for multiplayer games on mobile/tablet */}
-      {isMultiplayerGame && useMobileLayout && (
-        <ChatPanel
-          isOpen={showChat}
-          onClose={() => setShowChat(false)}
-          messages={game.chatMessages ?? []}
-          playerId={localPlayerId}
-          playerName={game.players.find(p => p.id === localPlayerId)?.name ?? ''}
-          gameId={game.id}
-          isMobile={useMobileLayout}
-          playerColors={game.players.reduce((acc, player) => {
-            acc[player.id] = player.color ? getPlayerColorFromString(player.color) : '#f5d98f';
-            return acc;
-          }, {} as Record<string, string>)}
-        />
-      )}
 
       {/* End Game confirmation dialog (host only) */}
       {showEndGameConfirm && (
@@ -2030,29 +1362,6 @@ const GameTable: React.FC<GameTableProps> = ({
           onDismiss={() => setTutorialDismissed(true)}
           isMobile={useMobileLayout}
         />
-      )}
-
-      {/* Shared dealer chip — fixed + highest game z-index; slowly eases back to dealer player */}
-      {dealerChipPos.visible && (
-        <div
-          className={`fixed z-[9000] touch-none select-none ${
-            dealerChipDragging ? 'cursor-grabbing' : 'cursor-grab'
-          }`}
-          style={{
-            left: dealerChipPos.x,
-            top: dealerChipPos.y,
-            transform: 'translate(-50%, -50%)',
-          }}
-          onPointerDown={handleDealerPointerDown}
-          onPointerMove={handleDealerPointerMove}
-          onPointerUp={handleDealerPointerUp}
-          onPointerCancel={handleDealerPointerUp}
-          title="Drag dealer chip"
-        >
-          <div className="inline-flex items-center justify-center w-8 h-8 bg-[#173d2b] border-2 border-[#8a6a1d] rounded-full shadow-xl hover:scale-110 active:scale-95 transition-transform">
-            <span className="text-[#f5d98f] text-sm font-bold pointer-events-none">D</span>
-          </div>
-        </div>
       )}
     </div>
   );

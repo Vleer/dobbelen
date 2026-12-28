@@ -162,6 +162,7 @@
   "settings.colorScheme": "Schema colori",
   "settings.colorLight": "Chiaro",
   "settings.colorDark": "Scuro",
+  "settings.colorBlack": "Nero",
   "settings.colorWhite": "Bianco",
   "settings.fontSize": "Dimensione carattere",
   "settings.animations": "Animazioni",
@@ -175,5 +176,12 @@
   "game.matchpointOvertimeTitle": "DI 2 PUNTI!",
   "game.matchpointOvertimeMessage": "Due giocatori al matchpoint — si continua finché uno non guida di due.",
   "lobby.randomizeOrder": "Mescola ordine",
-  "lobby.dragToReorder": "Trascina per impostare l'ordine dei posti"
+  "lobby.dragToReorder": "Trascina per impostare l'ordine dei posti",
+  "game.history.roundsWonHint": "Mani vinte in questa partita. Primo a 7 — vince con 2 di vantaggio ai supplementari.",
+  "game.history.doubtsHint": "Dubbi corretti ÷ tutti i dubbi che hai chiamato. Corretto se l’offerta era troppo alta.",
+  "game.history.spotOnsHint": "Spot-on corretti ÷ tutti gli spot-on che hai chiamato. Corretto se il conteggio è esatto.",
+  "game.history.bluffsHeldHint": "Volte in cui la tua offerta è stata dubitata e ha tenuto (conteggio reale ≥ offerta).",
+  "game.history.bluffsCaughtHint": "Volte in cui la tua offerta è stata dubitata e ha fallito (conteggio reale < offerta).",
+  "game.history.spotOnsFacedHint": "Volte in cui un altro giocatore ha chiamato spot-on su una tua offerta.",
+  "game.history.eliminationsHint": "Volte in cui sei stato eliminato da una mano."
 }

@@ -162,6 +162,7 @@
   "settings.colorScheme": "Schéma de couleurs",
   "settings.colorLight": "Clair",
   "settings.colorDark": "Sombre",
+  "settings.colorBlack": "Noir",
   "settings.colorWhite": "Blanc",
   "settings.fontSize": "Taille de police",
   "settings.animations": "Animations",
@@ -175,5 +176,12 @@
   "game.matchpointOvertimeTitle": "2 D'ÉCART !",
   "game.matchpointOvertimeMessage": "Deux joueurs au matchpoint — continuez jusqu'à 2 points d'écart.",
   "lobby.randomizeOrder": "Mélanger l'ordre",
-  "lobby.dragToReorder": "Glissez pour définir l'ordre des places"
+  "lobby.dragToReorder": "Glissez pour définir l'ordre des places",
+  "game.history.roundsWonHint": "Mains gagnées dans cette partie. Premier à 7 — gagner avec 2 d’avance en prolongation.",
+  "game.history.doubtsHint": "Doutes corrects ÷ tous les doutes que vous avez lancés. Correct si l’enchère était trop haute.",
+  "game.history.spotOnsHint": "Spot-ons corrects ÷ tous les spot-ons que vous avez lancés. Correct si le compte est exact.",
+  "game.history.bluffsHeldHint": "Nombre de fois où votre enchère a été doutée et a tenu (compte réel ≥ enchère).",
+  "game.history.bluffsCaughtHint": "Nombre de fois où votre enchère a été doutée et a échoué (compte réel < enchère).",
+  "game.history.spotOnsFacedHint": "Nombre de fois qu’un autre joueur a annoncé spot-on sur une de vos enchères.",
+  "game.history.eliminationsHint": "Nombre de fois où vous avez été éliminé d’une main."
 }

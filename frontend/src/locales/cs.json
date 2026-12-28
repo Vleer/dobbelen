@@ -166,6 +166,7 @@
   "settings.colorScheme": "Barevné schéma",
   "settings.colorLight": "Světlé",
   "settings.colorDark": "Tmavé",
+  "settings.colorBlack": "Černé",
   "settings.colorWhite": "Bílé",
   "settings.fontSize": "Velikost písma",
   "settings.animations": "Animace",
@@ -179,5 +180,12 @@
   "game.matchpointOvertimeTitle": "O 2 BODY!",
   "game.matchpointOvertimeMessage": "Dva hráči na matchpointu — hraje se, dokud někdo nevede o dva.",
   "lobby.randomizeOrder": "Zamíchat pořadí",
-  "lobby.dragToReorder": "Přetažením nastavte pořadí míst"
+  "lobby.dragToReorder": "Přetažením nastavte pořadí míst",
+  "game.history.roundsWonHint": "Vyhrané hry v této partii. První na 7 — v prodloužení vyhraje s náskokem 2.",
+  "game.history.doubtsHint": "Správné nevěry ÷ všechny nevěry, které jsi vyslovil. Správně, když byl příhoz příliš vysoký.",
+  "game.history.spotOnsHint": "Správné spot-ony ÷ všechny spot-ony, které jsi vyslovil. Správně, když počet přesně sedí.",
+  "game.history.bluffsHeldHint": "Kolikrát byl tvůj příhoz zpochybněn a obstál (skutečný počet ≥ příhoz).",
+  "game.history.bluffsCaughtHint": "Kolikrát byl tvůj příhoz zpochybněn a propadl (skutečný počet < příhoz).",
+  "game.history.spotOnsFacedHint": "Kolikrát jiný hráč vyvolal spot-on na tvůj příhoz.",
+  "game.history.eliminationsHint": "Kolikrát jsi byl vyřazen z hry."
 }

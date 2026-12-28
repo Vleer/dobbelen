@@ -13,7 +13,7 @@ const Flag: React.FC<FlagProps> = ({ code, className, preserveAspectRatio }) => 
     height: "100%",
     viewBox: "0 0 900 600",
     preserveAspectRatio,
-    className: `${className || ''} rounded-md overflow-hidden`,
+    className,
   };
 
   switch (code) {

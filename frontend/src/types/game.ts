@@ -55,6 +55,8 @@ export interface Game {
   countdownEndTime?: number | null;
   playersContinued?: string[];
   chatMessages?: ChatMessage[];
+  /** Monotonic server snapshot revision, used to discard out-of-order updates. */
+  revision?: number;
 }
 
 export interface CreateGameRequest {
@@ -115,6 +117,7 @@ export interface GameResponse {
   lastActionType?: string; // 'DOUBT' | 'SPOT_ON' | 'RAISE'
   currentHandBidHistory?: Bid[];
   chatMessages?: ChatMessage[];
+  revision?: number;
   /**
    * Per-player session token, returned only by the join endpoint. Absent on broadcasts and on
    * every other response - it must never be shared with other players.

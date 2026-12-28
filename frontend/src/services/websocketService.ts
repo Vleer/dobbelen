@@ -9,6 +9,7 @@ export interface WebSocketCallbacks {
   onGameUpdate: (game: Game) => void;
   onPlayerLeft?: (playerName: string) => void;
   onGameCancelled?: () => void;
+  onError?: (message: string) => void;
 }
 
 export class WebSocketService {
@@ -17,11 +18,13 @@ export class WebSocketService {
   private onGameUpdate: ((game: Game) => void) | null = null;
   private onPlayerLeft: ((playerName: string) => void) | null = null;
   private onGameCancelled: (() => void) | null = null;
+  private onError: ((message: string) => void) | null = null;
 
   connect(gameId: string, callbacks: WebSocketCallbacks | ((game: Game) => void)) {
     const onGameUpdate = typeof callbacks === 'function' ? callbacks : callbacks.onGameUpdate;
     const onPlayerLeft = typeof callbacks === 'function' ? undefined : callbacks.onPlayerLeft ?? undefined;
     const onGameCancelled = typeof callbacks === 'function' ? undefined : callbacks.onGameCancelled ?? undefined;
+    const onError = typeof callbacks === 'function' ? undefined : callbacks.onError ?? undefined;
     console.log('WebSocketService.connect called with gameId:', gameId);
 
     // Reuse an existing active client for the same game and only refresh callbacks
@@ -33,6 +36,7 @@ export class WebSocketService {
       this.onGameUpdate = onGameUpdate;
       this.onPlayerLeft = onPlayerLeft ?? null;
       this.onGameCancelled = onGameCancelled ?? null;
+      this.onError = onError ?? null;
       console.log('🔁 Reusing existing active STOMP client for game:', gameId);
       return;
     }
@@ -47,6 +51,7 @@ export class WebSocketService {
     this.onGameUpdate = onGameUpdate;
     this.onPlayerLeft = onPlayerLeft ?? null;
     this.onGameCancelled = onGameCancelled ?? null;
+    this.onError = onError ?? null;
 
     const backendUrl = getWsBaseUrl();
     const wsUrl = backendUrl ? `${backendUrl}/ws` : '/ws';
@@ -100,6 +105,14 @@ export class WebSocketService {
               }
               if (data.type === 'GAME_CANCELLED') {
                 this.onGameCancelled?.();
+                return;
+              }
+              if (data.type === 'ERROR') {
+                const msg =
+                  typeof data.data === 'string'
+                    ? data.data
+                    : data.data?.message || data.data?.error || 'Action failed';
+                this.onError?.(String(msg));
                 return;
               }
               if (data.type === 'GAME_UPDATED' || data.type === 'GAME_STARTED' || data.type === 'PLAYER_JOINED') {

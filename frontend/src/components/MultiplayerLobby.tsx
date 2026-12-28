@@ -3,10 +3,11 @@ import { Game } from '../types/game';
 import { gameApi } from '../api/gameApi';
 import { useLanguage } from '../contexts/LanguageContext';
 import { aiService } from '../services/aiService';
-import { audioService } from '../services/audioService';
 import { sanitizeUsername, MAX_USERNAME_LENGTH } from '../utils/username';
 import { getSessionLikeStorage } from '../config/storage';
 import useWindowSize from '../utils/useWindowSize';
+import DiceSVG from './DiceSVG';
+import { getPlayerColorFromString } from '../utils/playerColors';
 
 interface MultiplayerLobbyProps {
   onGameStart: (game: Game, playerId: string, username: string) => void;
@@ -583,7 +584,6 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
   const randomizePlayerOrder = async () => {
     if (!game || !isHost || !myPlayerId) return;
     try {
-      audioService.playRaise();
       const updatedGame = await gameApi.randomizePlayerOrder(game.id, myPlayerId);
       setGame(updatedGame);
     } catch (err: any) {
@@ -688,23 +688,44 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
   };
 
   return (
-    <div className="flex flex-col min-h-screen select-none" style={{ backgroundColor: 'var(--felt-bg)' }}>
+    <div className="lobby-backdrop flex flex-col min-h-screen select-none">
       {/* Spacer for shared top menu in App.tsx */}
-      <div className="flex-shrink-0 h-12 md:h-[3.25rem]" style={{ backgroundColor: 'var(--felt-bg)' }} />
+      <div className="flex-shrink-0 h-12 md:h-[3.25rem]" />
 
-      <div className="flex-1 flex items-start md:items-center justify-center px-3 pb-3 pt-1 md:px-4 md:pb-4 md:pt-2 overflow-auto">
-        <div className="p-4 md:p-8 rounded-3xl shadow-2xl max-w-sm md:max-w-lg w-full border-2" style={{ backgroundColor: 'var(--panel-bg)', borderColor: 'var(--panel-border)', color: 'var(--text-main)' }}>
+      <div className="flex-1 flex items-start md:items-center justify-center px-3 pb-5 pt-1 md:px-4 md:pb-8 md:pt-2 overflow-auto">
+        <div className="lobby-shell p-4 md:p-7 w-full max-w-md md:max-w-xl">
         {!game ? (
-          <div className="space-y-4 md:space-y-6">
-            <h1 className="text-2xl md:text-4xl font-bold text-center" style={{ color: 'var(--accent-gold)' }}>
-              {t("game.title")}
-            </h1>
+          <div className="space-y-4 md:space-y-5">
+            <div className="relative text-center pt-1">
+              <div className="flex items-end justify-center gap-1 mb-2" aria-hidden>
+                <span className="-rotate-12 -translate-y-0.5">
+                  <DiceSVG value={5} size="sm" />
+                </span>
+                <span className="translate-y-1">
+                  <DiceSVG value={1} size="md" />
+                </span>
+                <span className="rotate-12 -translate-y-0.5">
+                  <DiceSVG value={3} size="sm" />
+                </span>
+              </div>
+              <h1 className="lobby-title text-3xl md:text-5xl leading-tight">
+                {t("game.title")}
+              </h1>
+              <div
+                className="mx-auto mt-2 h-px w-36 md:w-52"
+                style={{
+                  background:
+                    'linear-gradient(90deg, transparent, color-mix(in srgb, var(--game-highlight) 70%, transparent), transparent)',
+                }}
+              />
+            </div>
+
             {/* Player Name */}
-            <div>
-              <label className="block text-sm font-medium mb-2" style={{ color: 'var(--text-muted)' }}>
+            <div className="space-y-1.5">
+              <label className="lobby-section-title block">
                 {t("lobby.username")}
               </label>
-              <div className="flex space-x-2">
+              <div className="flex gap-2">
                 <input
                   ref={nameInputRef}
                   type="text"
@@ -714,11 +735,8 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                     if (nameFieldGlow) setNameFieldGlow(false);
                   }}
                   onFocus={(e) => e.target.select()}
-                  className="flex-1 min-w-0 p-2 md:p-3 border rounded-lg focus:ring-2 text-base md:text-lg"
+                  className="lobby-input flex-1 min-w-0 text-base md:text-lg"
                   style={{
-                    backgroundColor: 'var(--panel-bg-soft)',
-                    borderColor: 'var(--panel-border)',
-                    color: 'var(--text-main)',
                     animation: nameFieldGlow ? 'name-field-glow 0.9s ease-out' : undefined,
                   }}
                   placeholder={t("lobby.enterUsername")}
@@ -727,36 +745,35 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                 />
                 <button
                   onClick={() => {
-                    audioService.playRaise();
                     setPlayerName(getRandomDutchName());
                     if (nameFieldGlow) setNameFieldGlow(false);
                   }}
-                  className="interactive-press w-10 h-10 md:w-12 md:h-12 flex-shrink-0 p-0 rounded-lg font-medium flex items-center justify-center"
-                  style={{ backgroundColor: 'var(--panel-bg-soft)', border: '1px solid var(--panel-border)' }}
+                  className="lobby-btn lobby-btn-ghost interactive-press w-14 h-14 md:w-16 md:h-16 min-h-0 p-0 shrink-0 overflow-hidden"
                   aria-label="Randomize name"
+                  title="Randomize name"
                 >
-                  <img
-                    src="/dobbelen.svg"
-                    alt="Dobbelen Logo"
-                    className="w-full h-full object-contain"
-                  />
+                  <span className="drop-shadow-lg">
+                    <DiceSVG value={5} size="lg" />
+                  </span>
                 </button>
               </div>
             </div>
 
-            {/* Private game checkbox + Mini tutorial checkbox (side by side) + New Game */}
+            {/* Private game checkbox + Mini tutorial checkbox + New Game */}
             <div className="space-y-3">
-              <div className="flex items-center justify-center gap-4">
-                <label className="flex items-center justify-center gap-1.5 cursor-pointer">
+              <div className="lobby-card flex items-center justify-center gap-4 px-3 py-2.5">
+                <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={isPrivateGame}
                     onChange={(e) => setIsPrivateGame(e.target.checked)}
-                    className="w-3 h-3 rounded border-gray-300 text-green-600 focus:ring-green-500"
+                    className="lobby-check w-4 h-4 rounded cursor-pointer"
                   />
-                  <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{t("lobby.privateGame")}</span>
+                  <span className="text-xs md:text-sm font-semibold" style={{ color: 'var(--game-text-muted)' }}>
+                    {t("lobby.privateGame")}
+                  </span>
                 </label>
-                <label className="flex items-center justify-center gap-1.5 cursor-pointer">
+                <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={minitutorialEnabled}
@@ -764,30 +781,41 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                       setMinitutorialEnabled(e.target.checked);
                       localStorage.setItem('minitutorial_enabled', e.target.checked ? 'true' : 'false');
                     }}
-                    className="w-3 h-3 rounded border-gray-300 text-green-600 focus:ring-green-500"
+                    className="lobby-check w-4 h-4 rounded cursor-pointer"
                   />
-                  <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{t("lobby.minitutorial")}</span>
+                  <span className="text-xs md:text-sm font-semibold" style={{ color: 'var(--game-text-muted)' }}>
+                    {t("lobby.minitutorial")}
+                  </span>
                 </label>
               </div>
               <button
-                onClick={() => {
-                  audioService.playRaise();
-                  createGame();
-                }}
+                onClick={createGame}
                 disabled={isCreating}
-                className="interactive-press w-full py-3 md:py-4 px-4 md:px-6 rounded-2xl text-lg md:text-xl font-bold"
-                style={{ backgroundColor: 'var(--panel-bg-soft)', color: 'var(--accent-gold)', border: '1px solid var(--accent-gold-strong)' }}
+                className="lobby-btn lobby-btn-primary interactive-press w-full py-3.5 md:py-4 px-5 text-lg md:text-xl font-black"
               >
                 {isCreating ? t("lobby.creating") : t("lobby.createGame")}
               </button>
             </div>
 
-            <div className="flex items-center space-x-2 md:space-x-4">
-              <div className="flex-1 h-px" style={{ backgroundColor: 'var(--panel-border)' }}></div>
-              <span className="font-medium text-sm md:text-base" style={{ color: 'var(--text-muted)' }}>
+            <div className="flex items-center gap-3">
+              <div
+                className="flex-1 h-px"
+                style={{
+                  background: 'linear-gradient(90deg, transparent, var(--game-border))',
+                }}
+              />
+              <span
+                className="text-[10px] md:text-xs font-black uppercase tracking-[0.22em]"
+                style={{ color: 'var(--game-text-muted)' }}
+              >
                 {t("lobby.or")}
               </span>
-              <div className="flex-1 h-px" style={{ backgroundColor: 'var(--panel-border)' }}></div>
+              <div
+                className="flex-1 h-px"
+                style={{
+                  background: 'linear-gradient(270deg, transparent, var(--game-border))',
+                }}
+              />
             </div>
 
             <div className="min-w-0">
@@ -798,27 +826,18 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                   onChange={(e) => setGameId(e.target.value.toLowerCase())}
                   onFocus={(e) => e.target.select()}
                   onKeyPress={(e) => {
-                    if (
-                      e.key === "Enter" &&
-                      gameId.trim() &&
-                      !isJoining
-                    ) {
+                    if (e.key === "Enter" && gameId.trim() && !isJoining) {
                       joinGame();
                     }
                   }}
-                  className="flex-1 min-w-0 w-0 p-2 md:p-3 border rounded-lg focus:ring-2 text-base md:text-lg font-mono text-center"
-                  style={{ backgroundColor: 'var(--panel-bg-soft)', borderColor: 'var(--panel-border)', color: 'var(--text-main)' }}
+                  className="lobby-input flex-1 min-w-0 w-0 font-mono font-black tracking-[0.35em] text-center uppercase text-lg md:text-xl"
                   placeholder={t("lobby.gameId")}
                   maxLength={3}
                 />
                 <button
-                  onClick={() => {
-                    audioService.playRaise();
-                    joinGame();
-                  }}
+                  onClick={joinGame}
                   disabled={isJoining || !gameId.trim()}
-                  className="interactive-press flex-shrink-0 px-3 md:px-6 py-2 md:py-3 rounded-2xl font-bold text-sm md:text-base whitespace-nowrap"
-                  style={{ backgroundColor: 'var(--panel-bg-soft)', color: 'var(--accent-gold)', border: '1px solid var(--accent-gold-strong)' }}
+                  className="lobby-btn interactive-press shrink-0 px-4 md:px-6 py-2.5 md:py-3 text-sm md:text-base whitespace-nowrap"
                 >
                   {isJoining ? t("lobby.joining") : t("lobby.joinGame")}
                 </button>
@@ -828,35 +847,48 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
             {/* Game lobby - at bottom, show 3 by default; if more than 3, "Show more" expands to 8 with scroll */}
             {lobbyGames.length > 0 && (
               <div>
-                <h3 className="text-sm font-medium mb-2" style={{ color: 'var(--text-muted)' }}>{t("lobby.gameLobby")}</h3>
+                <div className="flex items-center gap-2 mb-2">
+                  <h3 className="lobby-section-title">{t("lobby.gameLobby")}</h3>
+                  <span className="lobby-chip" style={{ color: 'var(--game-highlight)' }}>
+                    {lobbyGames.length}
+                  </span>
+                  <div
+                    className="flex-1 h-px"
+                    style={{
+                      background:
+                        'linear-gradient(90deg, color-mix(in srgb, var(--game-highlight) 40%, transparent), transparent)',
+                    }}
+                  />
+                </div>
                 {(() => {
                   const visible = lobbyExpanded ? lobbyGames : lobbyGames.slice(0, 3);
                   const hasMore = lobbyGames.length > 3;
                   return (
                     <>
                       <ul
-                        className={`space-y-1 rounded-lg p-2 ${
-                          lobbyExpanded ? "max-h-72 overflow-y-auto" : ""
+                        className={`lobby-card p-1.5 space-y-1.5 ${
+                          lobbyExpanded ? "max-h-72 overflow-y-auto chat-scrollbar" : ""
                         }`}
-                        style={{ border: '1px solid var(--panel-border)', backgroundColor: 'var(--panel-bg-soft)' }}
                       >
                         {visible.map((g) => (
                           <li key={g.id}>
                             <button
                               type="button"
-                              onClick={() => {
-                                audioService.playRaise();
-                                handleAutoJoin(g.id);
-                              }}
-                              className="interactive-press interactive-surface w-full text-left px-3 py-1.5 rounded flex flex-col gap-0.5 border border-transparent"
-                              style={{ backgroundColor: 'transparent', color: 'var(--text-main)' }}
+                              onClick={() => handleAutoJoin(g.id)}
+                              className="lobby-list-row interactive-press flex flex-col gap-0.5"
                             >
-                              <span className="flex items-center justify-between">
-                                <span className="font-mono font-bold" style={{ color: 'var(--accent-gold)' }}>{g.id}</span>
-                                <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{g.players?.length ?? 0}/{g.maxPlayers ?? MAX_PLAYERS_PER_GAME}</span>
+                              <span className="flex items-center justify-between gap-2">
+                                <span className="lobby-code text-base md:text-lg">{g.id}</span>
+                                <span className="lobby-chip" style={{ color: 'var(--game-highlight)' }}>
+                                  {g.players?.length ?? 0}/{g.maxPlayers ?? MAX_PLAYERS_PER_GAME}
+                                </span>
                               </span>
                               {(g.players?.length ?? 0) > 0 && (
-                                <span className="text-[10px] truncate" style={{ color: 'var(--text-muted)' }} title={g.players?.map((p) => p.name).join(", ")}>
+                                <span
+                                  className="text-[10px] md:text-xs truncate"
+                                  style={{ color: 'var(--game-text-muted)' }}
+                                  title={g.players?.map((p) => p.name).join(", ")}
+                                >
                                   {g.players?.map((p) => p.name).join(", ")}
                                 </span>
                               )}
@@ -867,12 +899,8 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                       {hasMore && (
                         <button
                           type="button"
-                          onClick={() => {
-                            audioService.playRaise();
-                            setLobbyExpanded((e) => !e);
-                          }}
-                          className="interactive-press mt-1.5 text-xs font-medium px-2 py-1 rounded border border-transparent"
-                          style={{ color: 'var(--accent-gold)' }}
+                          onClick={() => setLobbyExpanded((e) => !e)}
+                          className="lobby-btn lobby-btn-ghost interactive-press mt-2 w-full py-2 min-h-0 text-xs"
                         >
                           {lobbyExpanded ? t("lobby.showLess") : t("lobby.showMore")}
                         </button>
@@ -884,20 +912,44 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
             )}
           </div>
         ) : (
-          <div className="space-y-4 md:space-y-6 relative">
+          <div className="space-y-4 md:space-y-5 relative">
             {game?.state === "COUNTDOWN" && (
-              <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70">
-                <div className="text-white text-center">
-                  <p className="text-xl md:text-2xl font-medium mb-4">{t("lobby.gameStarting")}</p>
-                  <p className="text-7xl md:text-9xl font-bold tabular-nums">
+              <div
+                className="fixed inset-0 z-[100] flex items-center justify-center p-4"
+                style={{
+                  background:
+                    'radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--game-highlight) 14%, transparent) 0%, rgba(0,0,0,0.72) 60%)',
+                  backdropFilter: 'blur(4px)',
+                }}
+              >
+                <div className="text-center">
+                  <p
+                    className="text-sm md:text-base font-black uppercase tracking-[0.24em] mb-3"
+                    style={{ color: 'var(--game-accent-text)' }}
+                  >
+                    {t("lobby.gameStarting")}
+                  </p>
+                  <p className="lobby-countdown-number text-8xl md:text-9xl font-black tabular-nums">
                     {countdownSeconds !== null && countdownSeconds > 0 ? countdownSeconds : t("lobby.go")}
                   </p>
                 </div>
               </div>
             )}
+
             <div className="text-center">
+              <div className="flex items-end justify-center gap-1 mb-2.5" aria-hidden>
+                <span className="-rotate-12">
+                  <DiceSVG value={2} size="sm" />
+                </span>
+                <span className="translate-y-1">
+                  <DiceSVG value={6} size="md" />
+                </span>
+                <span className="rotate-12">
+                  <DiceSVG value={4} size="sm" />
+                </span>
+              </div>
               {!isHost && (
-                <p className="text-sm md:text-base mb-3" style={{ color: 'var(--text-muted)' }}>
+                <p className="text-xs md:text-sm mb-3 font-semibold" style={{ color: 'var(--game-text-muted)' }}>
                   {t("lobby.waitingForHostToStart")}
                 </p>
               )}
@@ -905,54 +957,59 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                 <button
                   type="button"
                   onClick={async () => {
-                    audioService.playRaise();
                     const me = myPlayerId
                       ? game.players.find((p) => p.id === myPlayerId)
                       : game.players.find((p) => p.name === playerName);
                     if (me) {
                       try {
-                        // Leaving the lobby: the caller is the player being removed.
                         await gameApi.removePlayer(gameId, me.id, me.id);
                       } catch {
-                        // Still leave the lobby locally if API fails (e.g. game already gone)
+                        // Still leave the lobby locally if API fails
                       }
                     }
                     handleCancelNewGame();
                   }}
-                  className="interactive-press mb-3 w-full py-2 px-4 rounded-lg font-medium text-sm"
-                  style={{ backgroundColor: 'var(--panel-bg-soft)', color: 'var(--text-main)', border: '1px solid var(--panel-border)' }}
+                  className="lobby-btn lobby-btn-ghost interactive-press mb-3 w-full py-2.5 px-4 text-sm"
                 >
                   ← {t("lobby.back")}
                 </button>
               )}
-              <div className="p-3 md:p-4 rounded-lg min-w-0 overflow-hidden" style={{ backgroundColor: 'var(--panel-bg-soft)', border: '1px solid var(--panel-border)' }}>
-                <p className="text-xs md:text-sm mb-1" style={{ color: 'var(--text-muted)' }}>
+              <div className="lobby-card p-3 md:p-4 min-w-0 overflow-hidden">
+                <p className="lobby-section-title" style={{ color: 'var(--game-text-muted)' }}>
                   {t("lobby.gameId")}
                 </p>
-                <p className="text-lg md:text-2xl font-mono font-bold truncate" style={{ color: 'var(--accent-gold)' }}>
+                <p className="lobby-code text-3xl md:text-4xl mt-1 truncate">
                   {game?.id ?? gameId}
                 </p>
-                <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>
-                  {t("lobby.youAre")}: <span className="font-semibold" style={{ color: 'var(--text-main)' }}>{playerName}</span>
-                </p>
+                <div
+                  className="mt-2.5 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs md:text-sm"
+                  style={{
+                    borderColor: 'color-mix(in srgb, var(--game-border) 85%, var(--game-highlight))',
+                    backgroundColor: 'color-mix(in srgb, var(--game-surface-strong) 55%, transparent)',
+                    color: 'var(--game-text-muted)',
+                  }}
+                >
+                  <span>{t("lobby.youAre")}:</span>
+                  <span className="font-bold" style={{ color: 'var(--game-text)' }}>{playerName}</span>
+                </div>
               </div>
             </div>
 
-            <div className="p-3 md:p-4 rounded-lg" style={{ backgroundColor: 'var(--panel-bg-soft)', border: '1px solid var(--panel-border)' }}>
-              <div className="flex items-center justify-between gap-2 mb-2 md:mb-3">
-                <h3 className="font-bold text-base md:text-lg">
-                  {t("lobby.players")} ({game.players.length})
-                </h3>
+            <div className="lobby-card p-3 md:p-4">
+              <div className="flex items-center justify-between gap-2 mb-2.5">
+                <div className="flex items-center gap-2">
+                  <h3 className="font-black text-base md:text-lg">
+                    {t("lobby.players")}
+                  </h3>
+                  <span className="lobby-chip" style={{ color: 'var(--game-highlight)' }}>
+                    {game.players.length}/{game.maxPlayers ?? MAX_PLAYERS_PER_GAME}
+                  </span>
+                </div>
                 {isHost && game.players.length > 1 && (
                   <button
                     type="button"
                     onClick={randomizePlayerOrder}
-                    className="interactive-press shrink-0 px-2.5 py-1 rounded-lg text-xs md:text-sm font-semibold border"
-                    style={{
-                      backgroundColor: 'var(--panel-bg)',
-                      color: 'var(--accent-gold)',
-                      borderColor: 'var(--accent-gold-strong)',
-                    }}
+                    className="lobby-btn lobby-btn-ghost interactive-press shrink-0 px-2.5 py-1.5 min-h-0 text-xs md:text-sm"
                     title={t("lobby.randomizeOrder")}
                   >
                     🔀 {t("lobby.randomizeOrder")}
@@ -960,30 +1017,30 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                 )}
               </div>
               {isHost && (
-                <p className="text-xs mb-2" style={{ color: 'var(--text-muted)' }}>
+                <p className="text-[11px] md:text-xs mb-2" style={{ color: 'var(--game-text-muted)' }}>
                   {t("lobby.dragToReorder")}
                 </p>
               )}
               <div ref={playerListRef} className="lobby-player-list">
                 {game.players.map((player, index) => {
-                  const colorClassMap: Record<string, string> = {
-                    blue: "bg-indigo-600",
-                    red: "bg-rose-600",
-                    green: "bg-emerald-600",
-                    yellow: "bg-amber-600",
-                    brown: "bg-amber-700",
-                    cyan: "bg-cyan-600",
-                    purple: "bg-purple-600",
-                    pink: "bg-pink-600",
-                  };
-                  let playerColorClass = colorClassMap[player.color];
-                  if (!playerColorClass) {
-                    playerColorClass = "bg-rose-700";
-                  }
+                  const fallbackColor = '#f43f5e';
+                  const playerHexColor = getPlayerColorFromString(player.color || 'blue') || fallbackColor;
                   const hostId = game.hostPlayerId || game.players[0]?.id;
                   const playerIsHost = player.id === hostId;
                   const isDragging = dragPlayerId === player.id;
                   const isDragOver = dragOverPlayerId === player.id && dragPlayerId !== player.id;
+                  const isAI =
+                    player.name.startsWith("AI ") ||
+                    player.name.startsWith("🧠AI ") ||
+                    player.name.startsWith("🎯AI ");
+                  const aiBadge = player.name.startsWith("🎯AI ")
+                    ? { label: "🎯 Hard", color: '#f43f5e', base: player.name.replace(/^🎯AI /, "") }
+                    : player.name.startsWith("🧠AI ")
+                      ? { label: "🧠 Medium", color: '#c084fc', base: player.name.replace(/^🧠AI /, "") }
+                      : player.name.startsWith("AI ")
+                        ? { label: "🎲 Easy", color: '#4ade80', base: player.name.replace(/^AI /, "") }
+                        : null;
+
                   return (
                     <div
                       key={player.id}
@@ -993,12 +1050,13 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                       onDragOver={onPlayerDragOver(player.id)}
                       onDrop={onPlayerDrop(player.id)}
                       onDragEnd={onPlayerDragEnd}
-                      className={`lobby-player-row interactive-surface flex items-center p-2 rounded border ${
+                      className={`lobby-player-row interactive-surface flex items-center p-2 rounded-xl border ${
                         isHost ? "cursor-grab active:cursor-grabbing" : ""
                       } ${isDragging ? "is-dragging" : ""} ${isDragOver ? "is-drag-over" : ""}`}
                       style={{
-                        backgroundColor: 'var(--panel-bg-soft)',
-                        borderColor: 'var(--panel-border)',
+                        backgroundColor: `color-mix(in srgb, ${playerHexColor} 8%, color-mix(in srgb, var(--game-surface-strong) 68%, transparent))`,
+                        borderColor: `color-mix(in srgb, ${playerHexColor} 38%, var(--game-border))`,
+                        boxShadow: `inset 3px 0 0 ${playerHexColor}, inset 0 1px 0 rgba(255,255,255,0.045)`,
                       }}
                     >
                       {isHost && (
@@ -1007,63 +1065,50 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                           onTouchStart={onPlayerTouchStart(player.id)}
                           onTouchCancel={onPlayerDragEnd}
                           className="interactive-surface mr-1.5 text-sm select-none bg-transparent border border-transparent rounded px-0.5 py-0.5 leading-none"
-                          style={{ color: 'var(--text-muted)', touchAction: 'none' }}
+                          style={{ color: 'var(--game-text-muted)', touchAction: 'none' }}
                           aria-label={t("lobby.dragToReorder")}
                         >
                           ⠿
                         </button>
                       )}
                       <span
-                        className={`w-5 h-5 md:w-6 md:h-6 ${playerColorClass} text-white rounded-full flex items-center justify-center text-xs md:text-sm mr-2 font-bold`}
+                        className="w-6 h-6 md:w-7 md:h-7 text-white rounded-full flex items-center justify-center text-xs md:text-sm mr-2 font-black shrink-0"
+                        style={{
+                          backgroundColor: playerHexColor,
+                          boxShadow:
+                            'inset 0 1px 0 rgba(255,255,255,0.35), 0 2px 5px rgba(0,0,0,0.32)',
+                        }}
                       >
                         {index + 1}
                       </span>
-                      <span className="font-medium text-sm md:text-base flex-1">
-                        {player.name.startsWith("🎯AI ") ? (
-                          <span className="whitespace-nowrap">
-                            {player.name.replace(/^🎯AI /, "")}
-                            <span className="ml-1 text-xs bg-red-700 text-white px-1.5 py-0.5 rounded whitespace-nowrap">
-                              🎯 Hard
-                            </span>
-                          </span>
-                        ) : player.name.startsWith("🧠AI ") ? (
-                          <span className="whitespace-nowrap">
-                            {player.name.replace(/^🧠AI /, "")}
-                            <span className="ml-1 text-xs bg-purple-600 text-white px-1.5 py-0.5 rounded whitespace-nowrap">
-                              🧠 Medium
-                            </span>
-                          </span>
-                        ) : player.name.startsWith("AI ") ? (
-                          <span className="whitespace-nowrap">
-                            {player.name.replace("AI ", "")}
-                            <span className="ml-1 text-xs bg-green-600 text-white px-1.5 py-0.5 rounded whitespace-nowrap">
-                              🎲 Easy
+                      <span className="font-bold text-sm md:text-base flex-1 min-w-0 truncate">
+                        {aiBadge ? (
+                          <span className="inline-flex items-center gap-1.5 min-w-0 max-w-full">
+                            <span className="truncate">{aiBadge.base}</span>
+                            <span className="lobby-chip shrink-0" style={{ color: aiBadge.color }}>
+                              {aiBadge.label}
                             </span>
                           </span>
                         ) : (
-                          <>
-                            {player.name}
-                            {playerIsHost && <span className="ml-1" title={t("lobby.host")}>👑</span>}
-                          </>
+                          <span className="inline-flex items-center gap-1 min-w-0">
+                            <span className="truncate">{player.name}</span>
+                            {playerIsHost && (
+                              <span className="shrink-0" title={t("lobby.host")}>👑</span>
+                            )}
+                          </span>
                         )}
                       </span>
                       {isHost && !playerIsHost && (
                         <button
                           onClick={() => {
-                            audioService.playRaise();
-                            if (
-                              player.name.startsWith("AI ") ||
-                              player.name.startsWith("🧠AI ") ||
-                              player.name.startsWith("🎯AI ")
-                            ) {
+                            if (isAI) {
                               removeAIPlayer(player.id);
                             } else {
                               kickPlayer(player.id);
                             }
                           }}
-                          className="interactive-press ml-2 w-6 h-6 text-white rounded-full flex items-center justify-center text-xs border border-transparent"
-                          style={{ backgroundColor: '#8a6a1d' }}
-                          title={player.name.startsWith("AI ") || player.name.startsWith("🧠AI ") || player.name.startsWith("🎯AI ") ? "Remove AI player" : "Kick player"}
+                          className="lobby-btn lobby-btn-danger interactive-press ml-2 w-7 h-7 min-h-0 p-0 rounded-full text-sm leading-none shrink-0"
+                          title={isAI ? "Remove AI player" : "Kick player"}
                         >
                           ×
                         </button>
@@ -1075,58 +1120,41 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
             </div>
 
             {isHost && (
-              <div className="space-y-2 md:space-y-3">
+              <div className="space-y-2.5">
                 <button
-                  onClick={() => {
-                    audioService.playRaise();
-                    copyGameLink();
-                  }}
-                  className="interactive-press w-full py-2 md:py-3 px-3 md:px-4 rounded-lg font-bold text-sm md:text-base"
-                  style={{ backgroundColor: 'var(--panel-bg-soft)', color: 'var(--accent-gold)', border: '1px solid var(--accent-gold-strong)' }}
+                  onClick={copyGameLink}
+                  className="lobby-btn interactive-press w-full py-2.5 md:py-3 px-3 md:px-4 text-sm md:text-base"
                 >
                   📋 {t("lobby.clickToCopyLink")}
                 </button>
-                <div className="flex gap-2 flex-wrap">
+                <div className="grid grid-cols-3 gap-2">
                   <button
-                    onClick={() => {
-                      audioService.playRaise();
-                      addAIPlayer("easy");
-                    }}
-                    className="interactive-press flex-1 min-w-0 py-2 md:py-3 px-2 md:px-3 rounded-lg font-bold text-xs md:text-sm whitespace-nowrap"
-                    style={{ backgroundColor: 'var(--panel-bg-soft)', color: 'var(--accent-gold)', border: '1px solid var(--accent-gold-strong)' }}
+                    onClick={() => addAIPlayer("easy")}
+                    className="lobby-btn lobby-btn-ghost interactive-press min-w-0 py-2.5 px-2 min-h-0 text-[11px] md:text-xs whitespace-nowrap"
                     disabled={game.players.length >= (game.maxPlayers ?? MAX_PLAYERS_PER_GAME)}
                   >
                     🎲 Easy AI
                   </button>
                   <button
-                    onClick={() => {
-                      audioService.playRaise();
-                      addAIPlayer("medium");
-                    }}
-                    className="interactive-press flex-1 min-w-0 py-2 md:py-3 px-2 md:px-3 rounded-lg font-bold text-xs md:text-sm whitespace-nowrap"
-                    style={{ backgroundColor: 'var(--panel-bg-soft)', color: 'var(--accent-gold)', border: '1px solid var(--accent-gold-strong)' }}
+                    onClick={() => addAIPlayer("medium")}
+                    className="lobby-btn lobby-btn-ghost interactive-press min-w-0 py-2.5 px-2 min-h-0 text-[11px] md:text-xs whitespace-nowrap"
                     disabled={game.players.length >= (game.maxPlayers ?? MAX_PLAYERS_PER_GAME)}
                   >
                     🧠 Medium AI
                   </button>
                   <button
-                    onClick={() => {
-                      audioService.playRaise();
-                      addAIPlayer("hard");
-                    }}
-                    className="interactive-press flex-1 min-w-0 py-2 md:py-3 px-2 md:px-3 rounded-lg font-bold text-xs md:text-sm whitespace-nowrap"
-                    style={{ backgroundColor: 'var(--panel-bg-soft)', color: 'var(--accent-gold)', border: '1px solid var(--accent-gold-strong)' }}
+                    onClick={() => addAIPlayer("hard")}
+                    className="lobby-btn lobby-btn-ghost interactive-press min-w-0 py-2.5 px-2 min-h-0 text-[11px] md:text-xs whitespace-nowrap"
                     disabled={game.players.length >= (game.maxPlayers ?? MAX_PLAYERS_PER_GAME)}
                   >
                     🎯 Hard AI
                   </button>
                 </div>
-                <p className="text-xs text-center" style={{ color: 'var(--text-muted)' }}>
+                <p className="text-xs text-center" style={{ color: 'var(--game-text-muted)' }}>
                   ({game.players.length}/{game.maxPlayers ?? MAX_PLAYERS_PER_GAME} players)
                 </p>
                 <button
                   onClick={async () => {
-                    audioService.playRaise();
                     try {
                       console.log("Starting multiplayer game (3s countdown)...");
                       const startedGame = await gameApi.startMultiplayerGame(gameId, myPlayerId ?? '');
@@ -1141,14 +1169,13 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                       );
                     }
                   }}
-                  className="interactive-press w-full py-3 md:py-4 px-4 md:px-6 rounded-lg font-bold text-lg md:text-xl"
-                  style={{ backgroundColor: 'var(--panel-bg-soft)', color: 'var(--accent-gold)', border: '1px solid var(--accent-gold-strong)' }}
+                  className="lobby-btn lobby-btn-primary interactive-press w-full py-3.5 md:py-4 px-4 md:px-6 text-lg md:text-xl font-black"
                   disabled={game.players.length < 2}
                 >
                   {t("lobby.startGame")}
                 </button>
                 {game.players.length < 2 && (
-                  <p className="mt-1 text-xs text-center" style={{ color: 'var(--accent-gold)' }}>
+                  <p className="mt-1 text-xs text-center font-semibold" style={{ color: 'var(--game-accent-text)' }}>
                     {t("lobby.needAtLeastTwoPlayers") || "At least 2 players required to start"}
                   </p>
                 )}
@@ -1159,7 +1186,6 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
               <button
                 type="button"
                 onClick={async () => {
-                  audioService.playRaise();
                   const hostPlayer = game.players.find((p) => p.name === playerName);
                   if (hostPlayer) {
                     try {
@@ -1170,8 +1196,7 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                     }
                   }
                 }}
-                className="interactive-press w-full py-2 px-4 rounded-lg font-medium text-sm"
-                style={{ backgroundColor: 'var(--panel-bg-soft)', color: 'var(--text-main)', border: '1px solid var(--panel-border)' }}
+                className="lobby-btn lobby-btn-danger interactive-press w-full py-2.5 px-4 text-sm"
               >
                 {t("lobby.cancelGame")}
               </button>
@@ -1180,7 +1205,7 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
         )}
 
         {error && (
-          <div className="mt-3 md:mt-4 p-3 md:p-4 rounded-lg text-sm md:text-base" style={{ backgroundColor: 'var(--panel-bg-soft)', border: '1px solid var(--accent-gold-strong)', color: 'var(--text-main)' }}>
+          <div className="lobby-error mt-3 md:mt-4 text-sm md:text-base">
             ❌ {error}
           </div>
         )}

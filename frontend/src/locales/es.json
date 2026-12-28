@@ -166,6 +166,7 @@
   "settings.colorScheme": "Esquema de color",
   "settings.colorLight": "Claro",
   "settings.colorDark": "Oscuro",
+  "settings.colorBlack": "Negro",
   "settings.colorWhite": "Blanco",
   "settings.fontSize": "Tamaño de letra",
   "settings.animations": "Animaciones",
@@ -179,5 +180,12 @@
   "game.matchpointOvertimeTitle": "¡POR 2!",
   "game.matchpointOvertimeMessage": "Dos jugadores en matchpoint — seguid hasta que uno lidere por dos.",
   "lobby.randomizeOrder": "Barajar orden",
-  "lobby.dragToReorder": "Arrastra para fijar el orden de asientos"
+  "lobby.dragToReorder": "Arrastra para fijar el orden de asientos",
+  "game.history.roundsWonHint": "Manos ganadas en esta partida. Primero a 7 — gana por 2 de diferencia en la prórroga.",
+  "game.history.doubtsHint": "Dudas correctas ÷ todas las dudas que lanzaste. Aciertas si la puja era demasiado alta.",
+  "game.history.spotOnsHint": "Spot-ons correctos ÷ todos los spot-ons que lanzaste. Aciertas si la cantidad es exacta.",
+  "game.history.bluffsHeldHint": "Veces que tu puja fue dudada y se mantuvo (cantidad real ≥ tu puja).",
+  "game.history.bluffsCaughtHint": "Veces que tu puja fue dudada y falló (cantidad real < tu puja).",
+  "game.history.spotOnsFacedHint": "Veces que otro jugador llamó spot-on a una de tus pujas.",
+  "game.history.eliminationsHint": "Veces que te eliminaron de una mano."
 }

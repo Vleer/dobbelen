@@ -36,6 +36,38 @@ html.scale-xxx-large { font-size: 28px; }
 /* `animation:` strings must be declared here explicitly.            */
 /* NOTE: flash is also defined in tailwind.config.js for the         */
 /* `animate-flash` utility; keep both definitions in sync.           */
+@keyframes dice-hover-pop {
+  0%   { transform: translateY(0) rotate(0deg) scale(1); animation-timing-function: ease-out; }
+  16%  { transform: translateY(0) rotate(0deg) scale(0.9); animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+  38%  { transform: translateY(-3px) rotate(-2.5deg) scale(1.2); animation-timing-function: ease-in-out; }
+  55%  { transform: translateY(0) rotate(1.6deg) scale(0.97); animation-timing-function: ease-in-out; }
+  70%  { transform: translateY(-1px) rotate(-0.8deg) scale(1.06); animation-timing-function: ease-in-out; }
+  84%  { transform: translateY(0) rotate(0.3deg) scale(0.99); animation-timing-function: ease-out; }
+  100% { transform: translateY(0) rotate(0deg) scale(1); }
+}
+
+.dice-hover-pop {
+  transform-origin: center;
+  will-change: transform;
+}
+
+.dice-hover-pop:hover {
+  animation: dice-hover-pop 420ms linear;
+}
+
+html.animations-off .dice-hover-pop:hover {
+  animation: none !important;
+}
+
+html.animations-off *,
+html.animations-off *::before,
+html.animations-off *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
 @keyframes fade-in {
   0%   { opacity: 0; transform: translateY(12px); }
   100% { opacity: 1; transform: translateY(0); }
@@ -218,6 +250,47 @@ html.theme-dark {
   --menu-leave-text: #f5dcdc;
 }
 
+/* Black theme — deep neutral dark (never pure black) */
+html.theme-black {
+  --felt-bg: #17191d;
+  --felt-bg-soft: #1c1f25;
+  --panel-bg: #1d2026;
+  --panel-bg-soft: #262a32;
+  --panel-border: #3b404b;
+  --accent-gold: #d9b45a;
+  --accent-gold-strong: #8a6a1d;
+  --text-main: #f2f3f5;
+  --text-muted: #a7adb8;
+  --menu-shell-bg: rgba(25, 28, 34, 0.96);
+  --menu-border: #3b404b;
+  --menu-button-bg: #242830;
+  --menu-button-hover-bg: #303540;
+  --menu-button-text: #f2f3f5;
+  --menu-dropdown-bg: #1d2026;
+  --menu-dropdown-border: #4b515d;
+  --menu-dropdown-active-bg: #303540;
+  --menu-dropdown-active-text: #f5d98f;
+  --menu-dropdown-text: #f3f4f6;
+  --menu-dropdown-hover-bg: #292d36;
+  --menu-close-text: #a7adb8;
+  --menu-toggle-on: #8a6a1d;
+  --menu-toggle-off: #3b404b;
+  --menu-toggle-thumb: #f2f3f5;
+  --game-surface: #1d2026;
+  --game-surface-strong: #141619;
+  --game-surface-soft: #262a32;
+  --game-border: #3b404b;
+  --game-border-strong: #8a6a1d;
+  --game-highlight: #f2c96d;
+  --game-text: #f2f3f5;
+  --game-text-muted: #a7adb8;
+  --game-accent-text: #f5d98f;
+  --menu-leave-bg: #3d1218;
+  --menu-leave-hover-bg: #5a1a22;
+  --menu-leave-border: #7a2a32;
+  --menu-leave-text: #f5dcdc;
+}
+
 /* White theme is monochrome (mostly white, no color accents) */
 html.theme-white {
   --felt-bg: #ffffff;
@@ -259,9 +332,207 @@ html.theme-white {
   --menu-leave-text: #fef2f2;
 }
 
+html.theme-dark,
+html.theme-black {
+  color-scheme: dark;
+}
+
+html.theme-default,
+html.theme-white {
+  color-scheme: light;
+}
+
 .menu-shell {
   border: 1px solid var(--menu-border);
   background-color: var(--menu-shell-bg);
+}
+
+/* ── Settings: font-size slider & animation switch ───────────────── */
+.settings-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.45rem 0.6rem 0.35rem;
+  border-radius: 0.85rem;
+  border: 1px solid var(--menu-border);
+  background: color-mix(in srgb, var(--menu-button-bg) 55%, transparent);
+}
+
+.settings-slider-aa {
+  font-weight: 800;
+  line-height: 1;
+  color: var(--menu-dropdown-text);
+  opacity: 0.85;
+  user-select: none;
+}
+
+.settings-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 20px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  display: block;
+}
+
+.settings-slider::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 999px;
+  border: 1px solid var(--menu-border);
+  background: linear-gradient(
+    90deg,
+    var(--accent-gold) 0%,
+    var(--accent-gold) var(--slider-fill, 50%),
+    var(--menu-button-bg) var(--slider-fill, 50%),
+    var(--menu-button-bg) 100%
+  );
+}
+
+.settings-slider::-moz-range-track {
+  height: 8px;
+  border-radius: 999px;
+  border: 1px solid var(--menu-border);
+  background: linear-gradient(
+    90deg,
+    var(--accent-gold) 0%,
+    var(--accent-gold) var(--slider-fill, 50%),
+    var(--menu-button-bg) var(--slider-fill, 50%),
+    var(--menu-button-bg) 100%
+  );
+}
+
+.settings-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -6px;
+  border-radius: 50%;
+  border: 2px solid var(--accent-gold);
+  background: var(--menu-toggle-thumb);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35),
+    0 0 0 3px color-mix(in srgb, var(--accent-gold) 22%, transparent);
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.settings-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--accent-gold);
+  background: var(--menu-toggle-thumb);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35),
+    0 0 0 3px color-mix(in srgb, var(--accent-gold) 22%, transparent);
+}
+
+.settings-slider:hover::-webkit-slider-thumb,
+.settings-slider:focus-visible::-webkit-slider-thumb {
+  transform: scale(1.12);
+  box-shadow: 0 3px 9px rgba(0, 0, 0, 0.4),
+    0 0 0 4px color-mix(in srgb, var(--accent-gold) 32%, transparent);
+}
+
+.settings-slider:focus-visible {
+  outline: none;
+}
+
+.settings-slider-ticks {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 7px;
+  margin-top: 2px;
+}
+
+.settings-slider-tick {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--menu-border);
+  transition: background 0.16s ease, transform 0.16s ease;
+}
+
+.settings-slider-tick.is-active {
+  background: var(--accent-gold);
+  opacity: 0.65;
+}
+
+.settings-slider-tick.is-current {
+  transform: scale(1.55);
+  opacity: 1;
+  box-shadow: 0 0 6px color-mix(in srgb, var(--accent-gold) 65%, transparent);
+}
+
+.settings-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.55rem 0.65rem;
+  border-radius: 0.85rem;
+  border: 1px solid var(--menu-border);
+  background: color-mix(in srgb, var(--menu-button-bg) 55%, transparent);
+}
+
+.settings-switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 50px;
+  height: 28px;
+  padding: 3px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid var(--menu-border);
+  background: var(--menu-button-bg);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.28);
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.settings-switch:hover {
+  border-color: var(--accent-gold);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.22),
+    0 0 0 3px color-mix(in srgb, var(--accent-gold) 20%, transparent);
+}
+
+.settings-switch:focus-visible {
+  outline: none;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.22),
+    0 0 0 3px color-mix(in srgb, var(--accent-gold) 38%, transparent);
+}
+
+.settings-switch.is-on {
+  border-color: var(--accent-gold);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent-gold) 82%, var(--menu-button-bg)),
+    color-mix(in srgb, var(--accent-gold) 46%, var(--menu-button-bg))
+  );
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.16),
+    0 0 11px color-mix(in srgb, var(--accent-gold) 28%, transparent);
+}
+
+.settings-switch-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--menu-toggle-thumb);
+  color: var(--menu-toggle-on);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  line-height: 1;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.32);
+  transform: translateX(0);
+  transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.settings-switch.is-on .settings-switch-thumb {
+  transform: translateX(22px);
 }
 
 .menu-header-shell {
@@ -272,6 +543,150 @@ html.theme-white {
   overflow: visible;
 }
 
+/* In-game / lobby top bar: styled like the table rail and player pods —
+   layered felt-green gradient, gold trim, inner highlight and soft depth. */
+.game-topbar-shell {
+  position: relative;
+  padding: 0.32rem 0.45rem;
+  border: 2px solid var(--game-border-strong);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0) 48%),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--game-surface) 78%, var(--game-highlight) 22%) 0%,
+      var(--game-surface) 48%,
+      var(--game-surface-strong) 100%
+    );
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.42),
+    0 3px 8px rgba(0, 0, 0, 0.35),
+    0 0 0 1px color-mix(in srgb, var(--game-highlight) 32%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--game-highlight) 55%, transparent),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.35),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.28);
+}
+
+.game-topbar-shell .menu-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  gap: 0.45rem;
+  height: 40px;
+  min-height: 40px;
+  min-width: 40px;
+  padding: 0 0.9rem;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  border: 1.5px solid color-mix(in srgb, var(--game-border-strong) 82%, var(--game-highlight));
+  color: var(--game-text);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0) 46%),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--game-surface-soft) 82%, var(--game-highlight) 18%) 0%,
+      var(--game-surface) 55%,
+      var(--game-surface-strong) 100%
+    );
+  box-shadow:
+    0 2px 5px rgba(0, 0, 0, 0.38),
+    inset 0 1px 0 color-mix(in srgb, var(--game-highlight) 42%, transparent),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.22);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+.game-topbar-shell .menu-pill:hover:not(:disabled) {
+  border-color: var(--game-highlight);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0) 48%),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--game-surface-soft) 70%, var(--game-highlight) 30%) 0%,
+      color-mix(in srgb, var(--game-surface) 88%, var(--game-highlight) 12%) 55%,
+      var(--game-surface-strong) 100%
+    );
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--game-highlight) 45%, transparent),
+    0 6px 16px color-mix(in srgb, var(--game-highlight) 24%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--game-highlight) 60%, transparent),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.22);
+}
+
+.game-topbar-shell .menu-pill:active:not(:disabled) {
+  background: linear-gradient(
+    180deg,
+    var(--game-surface-strong) 0%,
+    var(--game-surface) 70%,
+    var(--game-surface-soft) 100%
+  );
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, 0.55),
+    inset 0 0 0 1px color-mix(in srgb, var(--game-highlight) 30%, transparent);
+}
+
+.game-topbar-shell .menu-pill[aria-expanded="true"] {
+  border-color: var(--game-highlight);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0) 48%),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--game-surface-soft) 68%, var(--game-highlight) 32%) 0%,
+      color-mix(in srgb, var(--game-surface) 86%, var(--game-highlight) 14%) 55%,
+      var(--game-surface-strong) 100%
+    );
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--game-highlight) 45%, transparent),
+    0 4px 12px color-mix(in srgb, var(--game-highlight) 22%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--game-highlight) 60%, transparent),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.22);
+}
+
+.game-topbar-shell .menu-pill-icon {
+  width: 40px;
+  min-width: 40px;
+  padding: 0;
+  font-size: 17px;
+  line-height: 1;
+}
+
+.game-topbar-shell .menu-pill-label {
+  padding-left: 0.9rem;
+  padding-right: 0.9rem;
+}
+
+.game-topbar-shell .menu-pill kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.4rem;
+  height: 1.25rem;
+  padding: 0 0.25rem;
+  border-radius: 0.3rem;
+  border: 1px solid color-mix(in srgb, var(--game-highlight) 35%, transparent);
+  background: rgba(0, 0, 0, 0.28);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4);
+  color: var(--game-text);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  text-shadow: none;
+}
+
+@media (max-width: 767px) {
+  .game-topbar-shell .menu-pill {
+    height: 44px;
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .game-topbar-shell .menu-pill-icon {
+    width: 44px;
+    min-width: 44px;
+  }
+}
+
 .menu-header-row {
   display: flex;
   align-items: center;
@@ -279,6 +694,12 @@ html.theme-white {
   gap: 0.25rem;
   min-width: 0;
   width: 100%;
+}
+
+.menu-header-row > * {
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .menu-pill {
@@ -443,150 +864,112 @@ html.theme-white {
   overflow: hidden;
 }
 
-.menu-dropdown-item {
-  color: var(--menu-dropdown-text);
-  border-radius: 0.5rem;
-  /* Padding (>18px) must clear the inset rings so they sit in the padding zone, clear of the text */
-  padding: 1.5rem 1.75rem;
-  font-size: 1.125rem;
-  font-weight: 700;
-  width: 100%;
-  transition: all 0.15s ease;
-  /* Double outline, outer→inner: WHITE (9px, pops against the darker menu behind the item),
-     then BLACK (next 9px, pops against the light item background).
-     First shadow in the list paints on top, so white must be listed first. */
-  box-shadow:
-    inset 0 0 0 9px #fff,
-    inset 0 0 0 18px #000;
-}
-
-/* Small gap between stacked items so neighbouring outer rings don't merge into one band */
-.menu-dropdown-item + .menu-dropdown-item {
-  margin-top: 0.5rem;
-}
-
-/* NO background-color on base hover/active - theme-specific rules handle ALL states */
-.menu-dropdown-item:hover {
-  /* Enhance the double outline on hover - no background-color here */
-  box-shadow:
-    inset 0 0 0 9px #fff,
-    inset 0 0 0 18px #000,
-    0 0 0 4px color-mix(in srgb, var(--accent-gold) 60%, transparent);
-}
-
-.menu-dropdown-item-active {
-  color: var(--menu-dropdown-active-text);
-  /* Keep the double outline on active/selected - no background-color here */
-  box-shadow:
-    inset 0 0 0 9px #fff,
-    inset 0 0 0 18px #000,
-    0 0 0 4px color-mix(in srgb, var(--accent-gold) 80%, transparent);
-}
-
-/* Dark mode - Item backgrounds SAME BRIGHTNESS as light mode (only menu container stays dark) */
-html.theme-dark .menu-dropdown-item {
-  background-color: #e8f5ec;  /* Same mint as light mode */
-  color: #1a3a2a;              /* Same dark green text as light mode */
-}
-
-html.theme-dark .menu-dropdown-item:hover {
-  background-color: #d0ebdc;  /* Same light mint hover */
-  color: #0d2b1a;
-}
-
-html.theme-dark .menu-dropdown-item-active {
-  background-color: #b8e0c8;  /* Same bright mint active */
-  color: #004d1a;
-}
-
-/* Light/White mode - high contrast, vibrant tints */
-html.theme-white .menu-dropdown-item,
-html.theme-default .menu-dropdown-item {
-  background-color: #e8f5ec;
-  color: #1a3a2a;
-}
-
-html.theme-white .menu-dropdown-item:hover,
-html.theme-default .menu-dropdown-item:hover {
-  background-color: #d0ebdc;
-  color: #0d2b1a;
-}
-
-html.theme-white .menu-dropdown-item-active,
-html.theme-default .menu-dropdown-item-active {
-  background-color: #b8e0c8;
-  color: #004d1a;
-}
-
-/* Subtext styling - bigger; sits inside the label pill (below), so light-on-dark is correct here */
-.menu-dropdown-item-subtext {
-  font-size: 1rem;
-  font-weight: 600;
-  margin-top: 0.25rem;
-  color: rgba(255, 255, 255, 0.88);
-}
-
-/* Item art (flag) fills the whole item as its background; the double outline rings are
-   repainted on an overlay above the art, otherwise the art would cover the button's
-   own inset box-shadow. */
-.menu-dropdown-item::after {
-  content: "";
+/* Chat popover anchored below the chat button */
+.chat-popover {
   position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  z-index: 20;
-  box-shadow:
-    inset 0 0 0 9px #fff,
-    inset 0 0 0 18px #000;
+  top: 100%;
+  right: 0;
+  margin-top: 0.5rem;
+  width: 18rem;
+  max-width: calc(100vw - 1rem);
+  z-index: 70;
 }
 
-/* Label pill: solid near-black backing with white text (+ thin white keyline so the pill
-   separates from dark flags) — white-on-black stays readable over ANY flag artwork. */
-.menu-dropdown-item-label {
-  background-color: rgba(0, 0, 0, 0.78);
-  color: #fff;
-  border-radius: 0.75rem;
-  padding: 0.5rem 0.875rem;
-  box-shadow:
-    0 0 0 2px rgba(255, 255, 255, 0.9),
-    0 2px 8px rgba(0, 0, 0, 0.45);
-  max-width: 100%;
-}
-
-/* On mobile (<1024px) the button's side padding is 0, so the pill is already edge-to-edge.
-   Its own 0.875rem horizontal padding clears the 18px outline rings. */
-@media (max-width: 1023px) {
-  .menu-dropdown-item {
-    padding-left: 0;
-    padding-right: 0;
-  }
-  /* Ensure pill still spans the full content width when checkmark is hidden */
-  .menu-dropdown-item-label {
-    width: 100%;
-    justify-content: space-between;
+@media (max-width: 767px) {
+  .chat-popover {
+    position: fixed;
+    left: 0.5rem;
+    right: 0.5rem;
+    top: calc(env(safe-area-inset-top) + 3.75rem);
+    width: auto;
+    max-width: none;
   }
 }
 
-/* Selected checkmark badge: same black pill / white glyph treatment, readable over any flag.
-   Now lives INSIDE the label pill, so the pill can run edge-to-edge without a separate gap. */
-.menu-dropdown-item-check {
-  background-color: rgba(0, 0, 0, 0.78);
-  color: #fff;
-  border-radius: 9999px;
-  padding: 0.35rem;
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
-  flex-shrink: 0;
+/* Subtle language dropdown: compact rows with a small flag thumbnail. */
+.lang-dropdown {
+  padding: 0.3rem;
+  border-color: color-mix(in srgb, var(--menu-dropdown-border) 65%, var(--menu-border));
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0) 40%),
+    var(--menu-dropdown-bg);
 }
 
-/* Content sits above the item art; the art span itself (.menu-dropdown-item-art) is exempt
-   so its absolute positioning isn't overridden. */
-.menu-dropdown-item {
-  position: relative;
+.lang-option {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.4rem 0.5rem;
+  border-radius: 0.5rem;
+  border: 1px solid transparent;
+  color: var(--menu-dropdown-text);
+  text-align: left;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease;
 }
-.menu-dropdown-item > :not(.menu-dropdown-item-art) {
-  position: relative;
-  z-index: 10;
+
+.lang-option + .lang-option {
+  margin-top: 0.12rem;
+}
+
+.lang-option:hover {
+  background-color: var(--menu-dropdown-hover-bg);
+}
+
+.lang-option.is-active {
+  background-color: var(--menu-dropdown-active-bg);
+  color: var(--menu-dropdown-active-text);
+  border-color: color-mix(in srgb, var(--game-border-strong) 45%, transparent);
+}
+
+.lang-option-flag {
+  width: 1.3rem;
+  height: 0.9rem;
+  flex: none;
+  border-radius: 2px;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.25),
+    0 1px 2px rgba(0, 0, 0, 0.22);
+  opacity: 0.92;
+}
+
+.lang-option-name {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.lang-option-sub {
+  display: block;
+  margin-top: 1px;
+  font-size: 0.68rem;
+  font-weight: 500;
+  line-height: 1.15;
+  opacity: 0.62;
+}
+
+.lang-option-check {
+  width: 0.95rem;
+  height: 0.95rem;
+  flex: none;
+  color: var(--accent-gold);
+  opacity: 0.9;
+}
+
+.lang-trigger-flag {
+  width: 1.3rem;
+  height: 0.9rem;
+  flex: none;
+  border-radius: 2px;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.28),
+    0 1px 2px rgba(0, 0, 0, 0.22);
 }
 
 /* Leave game (settings) — dark red, theme-aware */
@@ -642,4 +1025,304 @@ html.theme-default .menu-dropdown-item-active {
 
 .animate-bounce {
   animation: bounce 1.4s ease-in-out infinite;
+}
+
+/* ── Lobby / start screens: matched to the in-game table styling ──── */
+.lobby-backdrop {
+  /* Warm golden notes tuned against the classic deep-green felt. */
+  --lobby-yellow: color-mix(in srgb, var(--game-highlight) 66%, #ff9d2e 34%);
+  --lobby-yellow-bright: color-mix(in srgb, var(--game-highlight) 45%, #ffd489 55%);
+  --lobby-yellow-deep: color-mix(in srgb, var(--game-highlight) 48%, #b96616 52%);
+  --lobby-green-hi: color-mix(in srgb, var(--felt-bg-soft) 84%, #33220f 16%);
+  --lobby-green: color-mix(in srgb, var(--felt-bg) 86%, #27170a 14%);
+  --lobby-green-deep: color-mix(in srgb, var(--felt-bg) 72%, #1c1108 28%);
+  background:
+    radial-gradient(66% 50% at 50% 0%, color-mix(in srgb, var(--lobby-yellow) 9%, transparent) 0%, transparent 70%),
+    radial-gradient(60% 46% at 50% 100%, rgba(96, 55, 16, 0.24) 0%, transparent 74%),
+    linear-gradient(165deg, var(--lobby-green-hi) 0%, var(--lobby-green) 50%, var(--lobby-green-deep) 100%);
+}
+
+.lobby-shell {
+  position: relative;
+  border: 2px solid color-mix(in srgb, var(--game-border-strong) 76%, #6b4a1c 24%);
+  border-radius: 1.65rem;
+  color: var(--game-text);
+  background:
+    linear-gradient(180deg, rgba(255, 234, 194, 0.075) 0%, rgba(255, 255, 255, 0) 32%),
+    radial-gradient(105% 58% at 50% 0%, color-mix(in srgb, var(--lobby-yellow) 7%, transparent) 0%, transparent 64%),
+    linear-gradient(
+      156deg,
+      color-mix(in srgb, var(--game-surface) 86%, #3d2912 14%) 0%,
+      color-mix(in srgb, var(--game-surface) 93%, #28190b 7%) 44%,
+      color-mix(in srgb, var(--game-surface-strong) 86%, #1c1108 14%) 100%
+    );
+  box-shadow:
+    0 28px 70px rgba(0, 0, 0, 0.56),
+    0 0 0 1px color-mix(in srgb, var(--lobby-yellow) 18%, transparent),
+    0 0 34px color-mix(in srgb, var(--lobby-yellow) 6%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--lobby-yellow-bright) 34%, transparent),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.28),
+    inset 0 -2px 8px rgba(0, 0, 0, 0.42);
+}
+
+.lobby-title {
+  font-weight: 900;
+  letter-spacing: 0.015em;
+  background: linear-gradient(
+    180deg,
+    var(--lobby-yellow-bright) 0%,
+    var(--lobby-yellow) 52%,
+    var(--lobby-yellow-deep) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.42));
+}
+
+.lobby-card {
+  border: 1px solid color-mix(in srgb, var(--game-border) 74%, #6a4a22 26%);
+  border-radius: 1rem;
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--game-surface-soft) 78%, #3a2710 22%) 0%,
+    color-mix(in srgb, var(--game-surface-strong) 80%, #201309 20%) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 225, 170, 0.06),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.24);
+}
+
+.lobby-section-title {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--lobby-yellow);
+}
+
+.lobby-input {
+  width: 100%;
+  border: 1.5px solid color-mix(in srgb, var(--game-border) 78%, #5b4323 22%);
+  border-radius: 0.85rem;
+  padding: 0.65rem 0.9rem;
+  color: var(--game-text);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--game-surface-strong) 82%, #1f1309 18%) 0%,
+    color-mix(in srgb, var(--game-surface-strong) 90%, #160d06 10%) 100%
+  );
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.38),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.22);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+
+.lobby-input::placeholder {
+  color: color-mix(in srgb, var(--game-text-muted) 68%, transparent);
+}
+
+.lobby-input:focus {
+  outline: none;
+  border-color: var(--lobby-yellow);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--game-surface-strong) 84%, #21160b 16%) 0%,
+    color-mix(in srgb, var(--game-surface-strong) 90%, var(--lobby-yellow) 4%) 100%
+  );
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--lobby-yellow) 18%, transparent),
+    inset 0 1px 4px rgba(0, 0, 0, 0.28);
+}
+
+.lobby-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 42px;
+  padding: 0.65rem 1rem;
+  border-radius: 0.95rem;
+  border: 1.5px solid color-mix(in srgb, var(--game-border-strong) 66%, #7a5520 34%);
+  color: var(--lobby-yellow-bright);
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  background:
+    linear-gradient(180deg, rgba(255, 232, 190, 0.12) 0%, rgba(255, 255, 255, 0) 46%),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--game-surface-soft) 80%, #3b2812 20%) 0%,
+      color-mix(in srgb, var(--game-surface) 92%, #26180b 8%) 55%,
+      color-mix(in srgb, var(--game-surface-strong) 86%, #1c1108 14%) 100%
+    );
+  box-shadow:
+    0 3px 9px rgba(0, 0, 0, 0.38),
+    inset 0 1px 0 color-mix(in srgb, var(--lobby-yellow-bright) 34%, transparent),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.26);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+}
+
+.lobby-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+  filter: saturate(0.65);
+}
+
+.lobby-btn-primary {
+  border-color: color-mix(in srgb, var(--lobby-yellow) 74%, #ffe3a3 26%);
+  color: color-mix(in srgb, var(--game-surface-strong) 82%, #1a1207 18%);
+  background:
+    linear-gradient(180deg, rgba(255, 244, 214, 0.42) 0%, rgba(255, 255, 255, 0) 46%),
+    linear-gradient(
+      180deg,
+      var(--lobby-yellow-bright) 0%,
+      var(--lobby-yellow) 48%,
+      var(--lobby-yellow-deep) 100%
+    );
+  box-shadow:
+    0 5px 16px color-mix(in srgb, var(--lobby-yellow) 26%, transparent),
+    0 2px 5px rgba(0, 0, 0, 0.38),
+    inset 0 1px 0 rgba(255, 247, 220, 0.55),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.24);
+  text-shadow: 0 1px 0 rgba(255, 238, 200, 0.28);
+}
+
+.lobby-btn-ghost {
+  border-color: color-mix(in srgb, var(--game-border) 76%, #6c4c22 24%);
+  color: var(--game-text);
+  background:
+    linear-gradient(180deg, rgba(255, 228, 180, 0.055) 0%, rgba(255, 255, 255, 0) 46%),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--game-surface-soft) 62%, #2f2010 10%) 0%,
+      color-mix(in srgb, var(--game-surface-strong) 82%, #1e1208 18%) 100%
+    );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 226, 174, 0.07),
+    0 1px 3px rgba(0, 0, 0, 0.26);
+  text-shadow: none;
+}
+
+.lobby-btn-danger {
+  border-color: color-mix(in srgb, var(--menu-leave-border) 78%, #7a5520 22%);
+  color: var(--menu-leave-text);
+  background:
+    linear-gradient(180deg, rgba(255, 220, 190, 0.07) 0%, rgba(255, 255, 255, 0) 48%),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--menu-leave-bg) 84%, #2c160b 16%) 0%,
+      color-mix(in srgb, var(--menu-leave-bg) 62%, #1b0d06 38%) 100%
+    );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 220, 190, 0.08),
+    0 2px 6px rgba(0, 0, 0, 0.32);
+}
+
+.lobby-option {
+  border: 1.5px solid color-mix(in srgb, var(--game-border) 78%, #65481f 22%);
+  border-radius: 0.85rem;
+  color: var(--game-text-muted);
+  background: color-mix(in srgb, var(--game-surface-strong) 74%, #23160b 26%);
+  box-shadow: inset 0 1px 0 rgba(255, 228, 180, 0.04);
+  cursor: pointer;
+}
+
+.lobby-option.is-active {
+  border-color: var(--lobby-yellow);
+  color: var(--lobby-yellow-bright);
+  background:
+    linear-gradient(180deg, rgba(255, 232, 188, 0.11) 0%, rgba(255, 255, 255, 0) 46%),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--game-surface-soft) 78%, var(--lobby-yellow) 9%) 0%,
+      color-mix(in srgb, var(--game-surface-strong) 78%, var(--lobby-yellow) 8%) 100%
+    );
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--lobby-yellow) 22%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--lobby-yellow-bright) 36%, transparent);
+}
+
+.lobby-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: 999px;
+  padding: 0.12rem 0.5rem;
+  font-size: 0.66rem;
+  font-weight: 800;
+  line-height: 1.2;
+  border: 1px solid color-mix(in srgb, currentColor 42%, transparent);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.lobby-error {
+  border: 1.5px solid color-mix(in srgb, #ef4444 58%, #6b4a1c 42%);
+  border-radius: 0.95rem;
+  padding: 0.7rem 0.9rem;
+  color: #fecdd3;
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, #ef4444 16%, #22140b 84%) 0%,
+    color-mix(in srgb, #ef4444 9%, #1a0f08 91%) 100%
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 220, 200, 0.06);
+}
+
+.lobby-check {
+  accent-color: var(--lobby-yellow);
+}
+
+.lobby-list-row {
+  width: 100%;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: 0.85rem;
+  padding: 0.55rem 0.7rem;
+  color: var(--game-text);
+  background: color-mix(in srgb, var(--game-surface-strong) 44%, #2a1a0c 10%);
+  transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.lobby-list-row:hover {
+  border-color: color-mix(in srgb, var(--lobby-yellow) 34%, var(--game-border));
+  background: color-mix(in srgb, var(--game-surface-soft) 42%, #2f2010 12%);
+  box-shadow: inset 0 1px 0 rgba(255, 226, 174, 0.05);
+}
+
+.lobby-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-weight: 900;
+  letter-spacing: 0.28em;
+  color: var(--lobby-yellow);
+  text-shadow: 0 0 16px color-mix(in srgb, var(--lobby-yellow) 28%, transparent);
+}
+
+.lobby-countdown-number {
+  background: linear-gradient(
+    180deg,
+    var(--lobby-yellow-bright) 0%,
+    var(--lobby-yellow) 52%,
+    var(--lobby-yellow-deep) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 6px 18px color-mix(in srgb, var(--lobby-yellow) 32%, transparent));
+}
+
+/* Warmer hover notes inside lobby/start sheets */
+.lobby-backdrop .interactive-press:hover:not(:disabled) {
+  border-color: var(--lobby-yellow);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--lobby-yellow) 36%, transparent),
+    0 10px 22px color-mix(in srgb, var(--lobby-yellow) 20%, transparent);
+}
+
+.lobby-backdrop .interactive-surface:hover {
+  border-color: color-mix(in srgb, var(--lobby-yellow) 55%, var(--game-border));
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--lobby-yellow) 26%, transparent),
+    0 8px 16px color-mix(in srgb, var(--lobby-yellow) 16%, transparent);
 }

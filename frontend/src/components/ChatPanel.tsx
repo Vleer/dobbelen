@@ -5,6 +5,7 @@ import { audioService } from '../services/audioService';
 import EmojiPicker from './EmojiPicker';
 import FormattedMessage from './FormattedMessage';
 import ChatIcon from './ChatIcon';
+import { SendIcon } from './Icons';
 import { useLanguage } from '../contexts/LanguageContext';
 
 type DragPos = { left: number; top: number };
@@ -73,7 +74,7 @@ interface ChatPanelProps {
   playerName: string;
   isMobile: boolean;
   playerColors?: Record<string, string>;
-  variant?: 'overlay' | 'inline';
+  variant?: 'overlay' | 'inline' | 'popover';
 }
 
 const ChatPanel: React.FC<ChatPanelProps> = ({
@@ -102,20 +103,20 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
   const dragOffsetRef = useRef({ x: 0, y: 0 });
   const draggingRef = useRef(false);
   const [dragPosition, setDragPosition] = useState<DragPos | null>(() =>
-    !isMobile ? loadChatPos(gameId) : null
+    !isMobile && variant !== 'popover' ? loadChatPos(gameId) : null
   );
   const [dragging, setDragging] = useState(false);
 
-  const canDrag = !isMobile;
+  const canDrag = !isMobile && variant !== 'popover';
 
   // Resize state (desktop only)
   const [panelSize, setPanelSize] = useState<PanelSize | null>(() =>
-    !isMobile ? loadChatSize(gameId) : null
+    !isMobile && variant !== 'popover' ? loadChatSize(gameId) : null
   );
   const [resizing, setResizing] = useState(false);
   const resizingRef = useRef(false);
   const resizeStartRef = useRef<{ x: number; y: number; width: number; height: number } | null>(null);
-  const canResize = !isMobile;
+  const canResize = !isMobile && variant !== 'popover';
 
   const MIN_WIDTH = 280;
   const MIN_HEIGHT = 240;
@@ -425,11 +426,13 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
   const otherTypingPlayersCount = Array.from(typingPlayers).filter((id) => id !== playerId).length;
 
   const basePanelClass =
-    variant === 'inline'
-      ? 'w-[calc(100vw-0.5rem)] md:w-96 flex flex-col rounded-2xl shadow-2xl border-2 animate-fade-in overflow-hidden'
-      : isMobile
-        ? 'fixed inset-x-0 bottom-0 z-[9990] flex flex-col rounded-t-2xl shadow-2xl border-t-2 animate-slide-up'
-        : 'fixed right-4 bottom-4 z-[9990] w-80 flex flex-col rounded-2xl shadow-2xl border-2 animate-fade-in';
+    variant === 'popover'
+      ? 'chat-popover flex flex-col rounded-xl shadow-2xl border-2 animate-fade-in overflow-hidden'
+      : variant === 'inline'
+        ? 'w-[calc(100vw-0.5rem)] md:w-96 flex flex-col rounded-2xl shadow-2xl border-2 animate-fade-in overflow-hidden'
+        : isMobile
+          ? 'fixed inset-x-0 bottom-0 z-[9990] flex flex-col rounded-t-2xl shadow-2xl border-t-2 animate-slide-up'
+          : 'fixed right-4 bottom-4 z-[9990] w-80 flex flex-col rounded-2xl shadow-2xl border-2 animate-fade-in';
 
   const panelClass = [
     basePanelClass,
@@ -453,10 +456,23 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
         ref={panelRef}
         className={panelClass}
         style={{
-          background: 'linear-gradient(180deg, var(--game-surface-soft) 0%, var(--game-surface) 100%)',
+          background:
+            variant === 'popover'
+              ? 'linear-gradient(180deg, color-mix(in srgb, var(--game-surface) 78%, var(--game-highlight) 22%) 0%, var(--game-surface) 48%, var(--game-surface-strong) 100%)'
+              : 'linear-gradient(180deg, var(--game-surface-soft) 0%, var(--game-surface) 100%)',
           borderColor: 'var(--game-border-strong)',
-          maxHeight: variant === 'inline' ? '80vh' : isMobile ? '60vh' : '70vh',
-          boxShadow: '0 18px 40px rgba(0, 0, 0, 0.45)',
+          maxHeight:
+            variant === 'popover'
+              ? 'min(19rem, 55vh)'
+              : variant === 'inline'
+                ? '80vh'
+                : isMobile
+                  ? '60vh'
+                  : '70vh',
+          boxShadow:
+            variant === 'popover'
+              ? '0 14px 30px rgba(0, 0, 0, 0.45), 0 0 0 1px color-mix(in srgb, var(--game-highlight) 30%, transparent), inset 0 1px 0 color-mix(in srgb, var(--game-highlight) 45%, transparent)'
+              : '0 18px 40px rgba(0, 0, 0, 0.45)',
           ...(dragPosition
             ? { left: dragPosition.left, top: dragPosition.top, right: 'auto', bottom: 'auto', transform: 'none' }
             : {}),
@@ -475,14 +491,18 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
         )}
         {/* Header — drag handle on desktop */}
         <div
-          className={`flex items-center justify-between px-3 py-2 border-b flex-shrink-0 select-none ${
-            canDrag ? (dragging ? 'cursor-grabbing' : 'cursor-grab') : ''
-          }`}
+          className={`flex items-center justify-between border-b flex-shrink-0 select-none ${
+            variant === 'popover' ? 'px-2.5 py-1.5' : 'px-3 py-2'
+          } ${canDrag ? (dragging ? 'cursor-grabbing' : 'cursor-grab') : ''}`}
           style={{ borderColor: 'var(--game-border)' }}
           onPointerDown={onHeaderPointerDown}
           title={canDrag ? 'Drag to move' : undefined}
         >
-          <span className="w-5 h-5 shrink-0" style={{ color: 'var(--game-accent-text)' }} aria-hidden>
+          <span
+            className="w-4 h-4 shrink-0"
+            style={{ color: 'var(--game-accent-text)' }}
+            aria-hidden
+          >
             <ChatIcon />
           </span>
           <button
@@ -506,7 +526,7 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
         <div
           data-no-drag
           className="flex-1 overflow-y-auto px-2.5 py-1.5 space-y-0.5 min-h-0 scroll-smooth chat-scrollbar"
-          style={{ minHeight: '8rem' }}
+          style={{ minHeight: variant === 'popover' ? '5.5rem' : '8rem' }}
         >
           {messages.map((msg, idx) => {
               const isMe = msg.playerId === playerId;
@@ -567,7 +587,9 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
         {/* Input */}
         <div
           data-no-drag
-          className="px-3 py-3 flex flex-col gap-2 border-t flex-shrink-0 relative"
+          className={`flex flex-col gap-2 border-t flex-shrink-0 relative ${
+            variant === 'popover' ? 'px-2.5 py-2.5' : 'px-3 py-3'
+          }`}
           style={{ borderColor: 'var(--game-border)' }}
         >
           <EmojiPicker
@@ -607,7 +629,7 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
             <button
               onClick={handleSend}
               disabled={!inputText.trim() || isSending}
-              className="px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed transition-all hover:scale-105 active:scale-95"
+              className="px-3 py-2 rounded-lg text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed transition-all hover:scale-105 active:scale-95 flex items-center justify-center"
               style={{
                 backgroundColor: 'var(--game-surface-strong)',
                 color: 'var(--game-accent-text)',
@@ -615,7 +637,7 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
               }}
               aria-label="Send"
             >
-              {isSending ? '...' : '➤'}
+              {isSending ? '...' : <span className="w-4 h-4 block"><SendIcon /></span>}
             </button>
           </div>
           {inputText.length > 0 && (

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicLong;
 
 public class Game {
 
@@ -149,6 +150,13 @@ public class Game {
     private Long lastHostLobbyPresenceAt;
     /** Chat messages sent by players in this game/lobby */
     private List<ChatMessage> chatMessages;
+
+    /** Monotonic snapshot revision used by clients to discard out-of-order updates. */
+    private final AtomicLong revisionCounter = new AtomicLong(0);
+
+    public long nextRevision() {
+        return revisionCounter.incrementAndGet();
+    }
 
     public Game() {
         this.id = generateShortGameId();

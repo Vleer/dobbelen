@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useLanguage, Language } from '../contexts/LanguageContext';
+import { playHoverPop } from '../utils/hoverPop';
 import Flag from './Flags';
 
 interface LanguageSelectorProps {
@@ -44,13 +45,17 @@ const LanguageSelector: React.FC<LanguageSelectorProps> = ({
           setIsOpen(nextOpen);
           onOpenChange?.(nextOpen);
         }}
-        className={`flex items-center gap-2 rounded-full ${buttonClassName || 'interactive-press px-3 py-2 text-sm'}`}
+        onMouseEnter={(e) => playHoverPop(e.currentTarget)}
+        className={`flex items-center gap-1.5 rounded-full ${buttonClassName || 'interactive-press px-3 py-2 text-sm'}`}
         aria-label="Select language"
+        aria-expanded={isOpen}
       >
-        <div className="w-6 h-4"><Flag code={currentLangConfig!.code} /></div>
-        <span className="font-semibold leading-none">{currentLangConfig?.code.toUpperCase()}</span>
+        <span className="lang-trigger-flag">
+          <Flag code={currentLangConfig!.code} className="h-full w-full" />
+        </span>
+        <span className="font-semibold leading-none tracking-wide">{currentLangConfig?.code.toUpperCase()}</span>
         <svg
-          className={`w-4 h-4 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+          className={`w-3.5 h-3.5 opacity-70 transition-transform ${isOpen ? 'rotate-180' : ''}`}
           fill="none"
           stroke="currentColor"
           viewBox="0 0 24 24"
@@ -72,37 +77,30 @@ const LanguageSelector: React.FC<LanguageSelectorProps> = ({
           />
           
           {/* Dropdown: always opens BELOW the button, right-aligned (bottom-right) — never flips up or centres */}
-          <div className={`absolute right-0 top-full bottom-auto origin-top-right mt-2 ${compact ? 'w-44' : 'w-48'} rounded-xl shadow-2xl z-20 menu-dropdown`}>
+          <div className={`absolute right-0 top-full bottom-auto origin-top-right mt-2 ${compact ? 'w-44' : 'w-48'} rounded-xl shadow-2xl z-20 menu-dropdown lang-dropdown`}>
             {availableLanguages.map((language) => (
               <button
                 key={language.code}
                 onClick={() => handleLanguageChange(language.code)}
-                className={`w-full flex items-center text-left overflow-hidden min-h-[6.5rem] menu-dropdown-item ${
-                  currentLanguage === language.code ? 'menu-dropdown-item-active' : ''
+                onMouseEnter={(e) => playHoverPop(e.currentTarget)}
+                className={`lang-option ${
+                  currentLanguage === language.code ? 'is-active' : ''
                 }`}
               >
-                {/* Item art fills the entire item as its background (cover-cropped) */}
-                <span aria-hidden="true" className="menu-dropdown-item-art absolute inset-0 z-0">
-                  <Flag code={language.code} preserveAspectRatio="xMidYMid slice" className="h-full w-full" />
+                <span aria-hidden="true" className="lang-option-flag">
+                  <Flag code={language.code} className="h-full w-full" />
                 </span>
-                {/* Word sits right on top of the art, on a solid black pill so white text is always readable.
-                    The pill is the button's only in-flow child (check inside it), so it spans the full
-                    content width — and on mobile the side padding drops to 0, making it edge-to-edge. */}
-                <span className="menu-dropdown-item-label flex items-center justify-between gap-3 flex-1 min-w-0">
-                  <span className="flex flex-col min-w-0">
-                    <span className="font-bold truncate">{language.nativeName}</span>
-                    {language.englishName && language.englishName !== language.nativeName && (
-                      <span className="menu-dropdown-item-subtext truncate">{language.englishName}</span>
-                    )}
-                  </span>
-                  {currentLanguage === language.code && (
-                    <span className="menu-dropdown-item-check">
-                      <svg className="w-5 h-5 block" fill="currentColor" viewBox="0 0 20 20">
-                        <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-                      </svg>
-                    </span>
+                <span className="flex flex-col min-w-0 flex-1">
+                  <span className="lang-option-name truncate">{language.nativeName}</span>
+                  {language.englishName && language.englishName !== language.nativeName && (
+                    <span className="lang-option-sub truncate">{language.englishName}</span>
                   )}
                 </span>
+                {currentLanguage === language.code && (
+                  <svg className="lang-option-check" fill="currentColor" viewBox="0 0 20 20">
+                    <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+                  </svg>
+                )}
               </button>
             ))}
           </div>

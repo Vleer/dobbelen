@@ -103,6 +103,7 @@ public class GameController {
             authenticate(gameService.getGame(gameId), request.getPlayerId(), token);
             GameService.GameResult result = gameService.processBid(gameId, request.getPlayerId(), request.getQuantity(),
                     request.getFaceValue());
+            gameService.broadcastGameUpdate(gameId);
             ActionResponse response = new ActionResponse(result.getGame(), "Bid placed successfully");
             return ResponseEntity.ok(response);
         } catch (IllegalArgumentException | IllegalStateException e) {

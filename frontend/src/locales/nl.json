@@ -168,6 +168,7 @@
   "settings.colorScheme": "Kleurenschema",
   "settings.colorLight": "Licht",
   "settings.colorDark": "Donker",
+  "settings.colorBlack": "Zwart",
   "settings.colorWhite": "Wit",
   "settings.fontSize": "Lettergrootte",
   "settings.animations": "Animaties",
@@ -181,5 +182,12 @@
   "game.matchpointOvertimeTitle": "MET 2 VERSCHIL!",
   "game.matchpointOvertimeMessage": "Twee spelers op matchpoint — speel door tot iemand met twee punten voorstaat.",
   "lobby.randomizeOrder": "Volgorde schudden",
-  "lobby.dragToReorder": "Sleep om de zitvolgorde in te stellen"
+  "lobby.dragToReorder": "Sleep om de zitvolgorde in te stellen",
+  "game.history.roundsWonHint": "Gewonnen handen in dit spel. Eerste tot 7 wint — win met 2 verschil in verlenging.",
+  "game.history.doubtsHint": "Juiste twijfels ÷ alle twijfels die je deed. Juist als het bod te hoog was.",
+  "game.history.spotOnsHint": "Juiste spot-ons ÷ alle spot-ons die je deed. Juist als het aantal exact klopt.",
+  "game.history.bluffsHeldHint": "Keer dat je bod werd betwijfeld en bleef staan (werkelijk aantal minstens je bod).",
+  "game.history.bluffsCaughtHint": "Keer dat je bod werd betwijfeld en niet klopte (werkelijk aantal lager dan je bod).",
+  "game.history.spotOnsFacedHint": "Keer dat een andere speler spot-on riep op een van jouw boden.",
+  "game.history.eliminationsHint": "Keer dat je uit een hand werd geëlimineerd."
 }

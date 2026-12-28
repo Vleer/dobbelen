@@ -162,6 +162,7 @@
   "settings.colorScheme": "Farbschema",
   "settings.colorLight": "Hell",
   "settings.colorDark": "Dunkel",
+  "settings.colorBlack": "Schwarz",
   "settings.colorWhite": "Weiß",
   "settings.fontSize": "Schriftgröße",
   "settings.animations": "Animationen",
@@ -175,5 +176,12 @@
   "game.matchpointOvertimeTitle": "MIT 2 VORSPRUNG!",
   "game.matchpointOvertimeMessage": "Zwei Spieler am Matchpoint — weiter bis jemand mit zwei Punkten führt.",
   "lobby.randomizeOrder": "Reihenfolge mischen",
-  "lobby.dragToReorder": "Ziehen, um die Sitzordnung festzulegen"
+  "lobby.dragToReorder": "Ziehen, um die Sitzordnung festzulegen",
+  "game.history.roundsWonHint": "Gewonnene Hände in diesem Spiel. Zuerst 7 — in der Verlängerung mit 2 Vorsprung gewinnen.",
+  "game.history.doubtsHint": "Richtige Zweifel ÷ alle Zweifel, die du ausgesprochen hast. Richtig, wenn das Gebot zu hoch war.",
+  "game.history.spotOnsHint": "Richtige Spot-ons ÷ alle Spot-ons, die du ausgesprochen hast. Richtig, wenn die Anzahl exakt passt.",
+  "game.history.bluffsHeldHint": "Wie oft dein Gebot bezweifelt wurde und hielt (tatsächliche Anzahl ≥ Gebot).",
+  "game.history.bluffsCaughtHint": "Wie oft dein Gebot bezweifelt wurde und scheiterte (tatsächliche Anzahl < Gebot).",
+  "game.history.spotOnsFacedHint": "Wie oft ein anderer Spieler Spot-on auf eines deiner Gebote gerufen hat.",
+  "game.history.eliminationsHint": "Wie oft du aus einer Hand eliminiert wurdest."
 }

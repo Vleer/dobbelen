@@ -1,6 +1,7 @@
 import React, { useRef, useEffect } from 'react';
 import { useSettings, ColorScheme, FontSize } from '../contexts/SettingsContext';
 import { useLanguage } from '../contexts/LanguageContext';
+import { playHoverPop } from '../utils/hoverPop';
 
 interface SettingsPanelProps {
   isOpen: boolean;
@@ -57,19 +58,22 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
   const colorOptions: { value: ColorScheme; label: string }[] = [
     { value: 'dark', label: t('settings.colorDark') },
+    { value: 'black', label: t('settings.colorBlack') },
     { value: 'default', label: t('settings.colorLight') },
     { value: 'white', label: t('settings.colorWhite') },
   ];
 
-  const fontOptions: { value: FontSize; label: string; sizeClass: string }[] = [
-    { value: 'x-small', label: 'Aa', sizeClass: 'text-xs' },
-    { value: 'small', label: 'Aa', sizeClass: 'text-sm' },
-    { value: 'medium', label: 'Aa', sizeClass: 'text-base' },
-    { value: 'large', label: 'Aa', sizeClass: 'text-lg' },
-    { value: 'x-large', label: 'Aa', sizeClass: 'text-xl' },
-    { value: 'xx-large', label: 'Aa', sizeClass: 'text-2xl' },
-    { value: 'xxx-large', label: 'Aa', sizeClass: 'text-3xl' },
+  const fontSizeSteps: FontSize[] = [
+    'x-small',
+    'small',
+    'medium',
+    'large',
+    'x-large',
+    'xx-large',
+    'xxx-large',
   ];
+  const fontIndex = Math.max(0, fontSizeSteps.indexOf(fontSize));
+  const sliderFill = `${(fontIndex / (fontSizeSteps.length - 1)) * 100}%`;
 
   const panelNode = (
     <div
@@ -85,6 +89,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
       {/* Close button */}
       <button
         onClick={onClose}
+        onMouseEnter={(e) => playHoverPop(e.currentTarget)}
         className="absolute top-2 right-2 transition-colors duration-150 leading-none"
         style={{ color: 'var(--menu-close-text)' }}
         aria-label="Close settings"
@@ -102,6 +107,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
             <button
               key={option.value}
               onClick={() => setColorScheme(option.value)}
+              onMouseEnter={(e) => playHoverPop(e.currentTarget)}
               className={[
                 'flex-1 py-1.5 text-xs font-medium interactive-press',
                 idx === 0 ? '' : 'border-l',
@@ -111,8 +117,18 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
               ].join(' ')}
               style={{
                 borderColor: idx === 0 ? undefined : 'var(--menu-border)',
-                backgroundColor: colorScheme === option.value ? '#b8e0c8' : '#e8f5ec',
-                color: colorScheme === option.value ? '#004d1a' : '#1a3a2a',
+                backgroundColor:
+                  colorScheme === option.value
+                    ? 'var(--menu-dropdown-active-bg)'
+                    : 'var(--menu-button-bg)',
+                color:
+                  colorScheme === option.value
+                    ? 'var(--menu-dropdown-active-text)'
+                    : 'var(--menu-button-text)',
+                boxShadow:
+                  colorScheme === option.value
+                    ? 'inset 0 0 0 1px var(--accent-gold)'
+                    : undefined,
               }}
             >
               {option.label}
@@ -126,47 +142,58 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
         <p className="text-xs font-semibold uppercase tracking-wide mb-2" style={{ color: 'var(--accent-gold)' }}>
           {t('settings.fontSize')}
         </p>
-        <div className="flex rounded-lg overflow-hidden border" style={{ borderColor: 'var(--menu-border)' }}>
-          {fontOptions.map((option, idx) => (
-            <button
-              key={option.value}
-              onClick={() => setFontSize(option.value)}
-              className={[
-                'flex-1 py-1.5 font-medium interactive-press flex items-center justify-center',
-                idx === 0 ? '' : 'border-l',
-                fontSize === option.value
-                  ? 'font-bold'
-                  : '',
-              ].join(' ')}
-              style={{
-                borderColor: idx === 0 ? undefined : 'var(--menu-border)',
-                backgroundColor: fontSize === option.value ? '#b8e0c8' : '#e8f5ec',
-                color: fontSize === option.value ? '#004d1a' : '#1a3a2a',
-              }}
-            >
-              <span className={option.sizeClass}>{option.label}</span>
-            </button>
-          ))}
+        <div className="settings-slider-row">
+          <span className="settings-slider-aa" style={{ fontSize: '0.7rem' }} aria-hidden>
+            A
+          </span>
+          <div className="flex-1 min-w-0">
+            <input
+              type="range"
+              min={0}
+              max={fontSizeSteps.length - 1}
+              step={1}
+              value={fontIndex}
+              onChange={(e) => setFontSize(fontSizeSteps[Number(e.target.value)])}
+              onMouseEnter={(e) => playHoverPop(e.currentTarget)}
+              className="settings-slider"
+              aria-label={t('settings.fontSize')}
+              aria-valuetext={fontSize}
+              style={{ '--slider-fill': sliderFill } as React.CSSProperties}
+            />
+            <div className="settings-slider-ticks" aria-hidden>
+              {fontSizeSteps.map((step, index) => (
+                <span
+                  key={step}
+                  className={`settings-slider-tick ${index <= fontIndex ? 'is-active' : ''} ${
+                    index === fontIndex ? 'is-current' : ''
+                  }`}
+                />
+              ))}
+            </div>
+          </div>
+          <span className="settings-slider-aa" style={{ fontSize: '1.15rem' }} aria-hidden>
+            A
+          </span>
         </div>
       </div>
 
       {/* Animations Toggle */}
-      <div className="mb-3">
-        <p className="text-xs font-semibold uppercase tracking-wide mb-2" style={{ color: 'var(--accent-gold)' }}>
+      <div className="settings-toggle-row mb-3">
+        <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--accent-gold)' }}>
           {t('settings.animations')}
         </p>
         <button
+          type="button"
           onClick={() => setAnimationsEnabled(!animationsEnabled)}
-          className="relative inline-flex h-6 w-12 items-center rounded-full transition-colors duration-200 focus:outline-none"
-          style={{ backgroundColor: animationsEnabled ? 'var(--menu-toggle-on)' : 'var(--menu-toggle-off)' }}
+          onMouseEnter={(e) => playHoverPop(e.currentTarget)}
+          className={`settings-switch ${animationsEnabled ? 'is-on' : ''}`}
           role="switch"
           aria-checked={animationsEnabled}
           aria-label={t('settings.animations')}
         >
-          <span
-            className="inline-block h-4 w-4 transform rounded-full shadow-md transition-transform duration-200"
-            style={{ backgroundColor: 'var(--menu-toggle-thumb)', transform: animationsEnabled ? 'translateX(28px)' : 'translateX(4px)' }}
-          />
+          <span className="settings-switch-thumb" aria-hidden>
+            {animationsEnabled ? '✦' : ''}
+          </span>
         </button>
       </div>
 
@@ -177,6 +204,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
             onClose();
             onLeaveGame();
           }}
+          onMouseEnter={(e) => playHoverPop(e.currentTarget)}
           className="interactive-press settings-leave-game-btn w-full mt-4 px-3 py-2.5 rounded-lg text-sm font-semibold border-2 shadow-sm"
         >
           {leaveGameLabel || t('game.leaveGame')}
@@ -190,6 +218,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
             onClose();
             onEndGame();
           }}
+          onMouseEnter={(e) => playHoverPop(e.currentTarget)}
           className="interactive-press w-full mt-2 px-3 py-2.5 rounded-lg text-sm font-semibold border-2 shadow-sm"
           style={{ borderColor: '#ef4444', color: '#ef4444', backgroundColor: 'transparent' }}
         >

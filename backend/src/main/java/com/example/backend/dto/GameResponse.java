@@ -41,6 +41,8 @@ public class GameResponse {
     private Long countdownEndTime;
     private List<String> playersContinued;
     private List<ChatMessageInfo> chatMessages;
+    /** Increases for every serialized snapshot so clients can ignore stale updates. */
+    private long revision;
 
     /**
      * The caller's own session token. Only ever populated on the response to a join/create call,
@@ -117,6 +119,7 @@ public class GameResponse {
         this.chatMessages = game.getChatMessages() != null
             ? game.getChatMessages().stream().map(ChatMessageInfo::new).toList()
             : new ArrayList<>();
+        this.revision = game.nextRevision();
     }
 
     /**
@@ -441,5 +444,13 @@ public class GameResponse {
 
         public String getType() { return type; }
         public void setType(String type) { this.type = type; }
+    }
+
+    public long getRevision() {
+        return revision;
+    }
+
+    public void setRevision(long revision) {
+        this.revision = revision;
     }
 }
