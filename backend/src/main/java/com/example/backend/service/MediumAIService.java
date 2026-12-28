@@ -121,20 +121,55 @@ public class MediumAIService {
     /**
      * Generate an AI action based on mathematical principles and the AI's own hand
      */
+    /** Probability one unknown die counts towards {@code face} (ones are wild in Liar's Dice). */
+    private static double pForFace(int face, boolean wildOnes) {
+        return wildOnes && face != 1 ? 2.0 / 6.0 : 1.0 / 6.0;
+    }
+
+    /** Dice of ours counting towards {@code face} (wild ones included in Liar's Dice). */
+    private static int countEffective(List<Integer> dice, int face, boolean wildOnes) {
+        int count = 0;
+        for (int die : dice) {
+            if (die == face || (wildOnes && face != 1 && die == 1)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /** Effective per-face counts (wild ones added to every non-one face in Liar's Dice). */
+    private static int[] effectiveCounts(List<Integer> dice, boolean wildOnes) {
+        int[] counts = new int[7];
+        for (int die : dice) {
+            if (die >= 1 && die <= 6) counts[die]++;
+        }
+        if (wildOnes) {
+            for (int face = 2; face <= 6; face++) counts[face] += counts[1];
+        }
+        return counts;
+    }
+
     public AIAction generateEducatedAction(Game game, Player aiPlayer) {
         Bid currentBid = game.getCurrentBid();
         List<Integer> myDice = aiPlayer.getDice();
         int activePlayers = (int) game.getPlayers().stream().filter(p -> !p.isEliminated()).count();
-        
-        System.out.println("🧠 MediumAI analyzing: myDice=" + myDice + ", activePlayers=" + activePlayers);
-        
+        // Dice actually in play now: selected starting count, shrunk by dice loss in Liar's/Mixed.
+        int totalDice = game.getPlayers().stream()
+                .filter(p -> !p.isEliminated())
+                .mapToInt(Player::getDiceCount)
+                .sum();
+        boolean wildOnes = game.getGameMode().wildOnes();
+
+        System.out.println("🧠 MediumAI analyzing: myDice=" + myDice + ", activePlayers=" + activePlayers
+                + ", totalDice=" + totalDice + ", wildOnes=" + wildOnes);
+
         // If no current bid, make an educated first bid based on our hand
         if (currentBid == null) {
             return makeEducatedFirstBid(myDice, activePlayers);
         }
-        
+
         // Analyze the current bid using mathematical principles
-        BidAnalysis analysis = analyzeBid(currentBid, myDice, activePlayers);
+        BidAnalysis analysis = analyzeBid(currentBid, myDice, totalDice, wildOnes);
         
         System.out.println(String.format("🧠 Bid analysis: expected=%.2f, probability=%.2f%%, confidence=%.2f%%, inMyHand=%d",
             analysis.expectedCount, analysis.probabilityTrue * 100, analysis.confidence * 100, analysis.diceInMyHand));
@@ -158,7 +193,7 @@ public class MediumAIService {
         }
         
         // Consider if we should switch to a better alternative or raise
-        AIAction alternativeAction = considerAlternative(currentBid, myDice, analysis, activePlayers);
+        AIAction alternativeAction = considerAlternative(currentBid, myDice, analysis, totalDice, wildOnes);
         if (alternativeAction != null) {
             return alternativeAction;
         }
@@ -173,7 +208,6 @@ public class MediumAIService {
 
             int currentQuantity = currentBid.getQuantity();
             int currentFace = currentBid.getFaceValue();
-            int totalDice = activePlayers * 5;
 
             int newQuantity = currentQuantity;
             int newFace = currentFace;
@@ -212,7 +246,7 @@ public class MediumAIService {
         }
         
         // Default: raise the bid conservatively
-        return makeEducatedRaise(currentBid, myDice, analysis, activePlayers);
+        return makeEducatedRaise(currentBid, myDice, analysis, totalDice, wildOnes);
     }
     
     /**
@@ -230,15 +264,12 @@ public class MediumAIService {
      * Consider switching to a lower face value with higher quantity
      * This is strategic when the current bid is on a high value (especially 6)
      */
-    private AIAction considerAlternative(Bid currentBid, List<Integer> myDice, BidAnalysis analysis, int activePlayers) {
+    private AIAction considerAlternative(Bid currentBid, List<Integer> myDice, BidAnalysis analysis, int totalDice, boolean wildOnes) {
         int currentQuantity = currentBid.getQuantity();
         int currentFaceValue = currentBid.getFaceValue();
-        
-        // Count what we have in our hand
-        int[] myCounts = new int[7];
-        for (int die : myDice) {
-            myCounts[die]++;
-        }
+
+        // Count what we have in our hand (ones wild in Liar's Dice)
+        int[] myCounts = effectiveCounts(myDice, wildOnes);
         
         // Find our best alternative face value
         int bestFace = 0;
@@ -253,11 +284,10 @@ public class MediumAIService {
         // Strategy: If current bid is high value (5-6) and we have 0 of it but 3+ of something else
         // Consider switching to that lower value with quantity+1
         if (currentFaceValue >= 5 && analysis.diceInMyHand == 0 && bestCount >= 3) {
-            int totalDice = activePlayers * 5;
             int newQuantity = currentQuantity + 1;
-            
+
             // Calculate expected count for our alternative
-            double expectedAlternative = bestCount + ((totalDice - myDice.size()) / 6.0);
+            double expectedAlternative = bestCount + (totalDice - myDice.size()) * pForFace(bestFace, wildOnes);
             
             // If our alternative is more realistic, switch to it
             if (expectedAlternative >= newQuantity - 0.5) {
@@ -281,18 +311,16 @@ public class MediumAIService {
     /**
      * Make an educated raise based on bid analysis
      */
-    private AIAction makeEducatedRaise(Bid currentBid, List<Integer> myDice, BidAnalysis analysis, int activePlayers) {
+    private AIAction makeEducatedRaise(Bid currentBid, List<Integer> myDice, BidAnalysis analysis, int totalDice, boolean wildOnes) {
         int currentQuantity = currentBid.getQuantity();
         int currentFaceValue = currentBid.getFaceValue();
-        
-        // Count how many of the current bid's face value we have
-        int myCountOfCurrentFace = (int) myDice.stream().filter(d -> d == currentFaceValue).count();
-        
+        int unknownDice = Math.max(0, totalDice - myDice.size());
+
+        // Count how many of the current bid's face value we have (wild ones in Liar's Dice)
+        int myCountOfCurrentFace = countEffective(myDice, currentFaceValue, wildOnes);
+
         // Check if we have a lot of some other face value
-        int[] myCounts = new int[7];
-        for (int die : myDice) {
-            myCounts[die]++;
-        }
+        int[] myCounts = effectiveCounts(myDice, wildOnes);
         
         int bestAlternateFace = currentFaceValue;
         int bestAlternateCount = myCountOfCurrentFace;
@@ -306,7 +334,7 @@ public class MediumAIService {
         // Strategy 1: If we have many of a higher face value, switch to that (only if realistic)
         if (bestAlternateFace > currentFaceValue && bestAlternateCount >= 3) {
             // Check if this is statistically sound
-            double expectedTotal = bestAlternateCount + ((activePlayers - 1) * 5) / 6.0;
+            double expectedTotal = bestAlternateCount + unknownDice * pForFace(bestAlternateFace, wildOnes);
             if (currentQuantity <= expectedTotal) {
                 System.out.println(String.format("🧠 Switching to better hand: %d of %ds (have %d, expected %.1f)", 
                     currentQuantity, bestAlternateFace, bestAlternateCount, expectedTotal));
@@ -317,7 +345,7 @@ public class MediumAIService {
         // Strategy 2: If we have many of a lower face value, increase quantity by only 1
         if (bestAlternateCount >= 4 && bestAlternateFace < currentFaceValue) {
             int newQuantity = currentQuantity + 1;
-            double expectedTotal = bestAlternateCount + ((activePlayers - 1) * 5) / 6.0;
+            double expectedTotal = bestAlternateCount + unknownDice * pForFace(bestAlternateFace, wildOnes);
             // Only bid if statistically sound
             if (newQuantity <= expectedTotal + 1) {
                 System.out.println(String.format("🧠 Increasing quantity by 1 for lower face: %d of %ds (have %d, expected %.1f)", 
@@ -329,7 +357,7 @@ public class MediumAIService {
         // Strategy 3: Conservative raise - increase face value only if we have at least 2 and it's statistically sound
         if (currentFaceValue < 6) {
             int myCountOfNextFace = myCounts[currentFaceValue + 1];
-            double expectedTotal = myCountOfNextFace + ((activePlayers - 1) * 5) / 6.0;
+            double expectedTotal = myCountOfNextFace + unknownDice * pForFace(currentFaceValue + 1, wildOnes);
             // Be more demanding: need at least 2 in hand AND statistical support
             if (myCountOfNextFace >= 2 && currentQuantity <= expectedTotal) {
                 System.out.println(String.format("🧠 Conservative raise: %d of %ds (have %d, expected %.1f)", 
@@ -340,7 +368,7 @@ public class MediumAIService {
         
         // Strategy 4: Increase quantity by 1 only if statistically reasonable
         int myCountOfCurrentFaceForCheck = myCounts[currentFaceValue];
-        double expectedTotal = myCountOfCurrentFaceForCheck + ((activePlayers - 1) * 5) / 6.0;
+        double expectedTotal = myCountOfCurrentFaceForCheck + unknownDice * pForFace(currentFaceValue, wildOnes);
         int newQuantity = currentQuantity + 1;
         
         // If the new quantity is way beyond expected, be very reluctant
@@ -358,19 +386,18 @@ public class MediumAIService {
     /**
      * Analyze a bid using probability theory
      */
-    private BidAnalysis analyzeBid(Bid bid, List<Integer> myDice, int activePlayers) {
+    private BidAnalysis analyzeBid(Bid bid, List<Integer> myDice, int totalDiceInGame, boolean wildOnes) {
         BidAnalysis analysis = new BidAnalysis();
-        
+
         int targetFace = bid.getFaceValue();
         int targetQuantity = bid.getQuantity();
-        
-        // Count how many of this face we have
-        analysis.diceInMyHand = (int) myDice.stream().filter(d -> d == targetFace).count();
-        
-        // Calculate remaining dice (other players' dice)
+
+        // Count how many of this face we effectively have (wild ones in Liar's Dice)
+        analysis.diceInMyHand = countEffective(myDice, targetFace, wildOnes);
+
+        // Calculate remaining dice (other players' dice) from the actual pools in play
         int myTotalDice = myDice.size();
-        int totalDiceInGame = activePlayers * 5; // Assuming 5 dice per player
-        int otherPlayersDice = totalDiceInGame - myTotalDice;
+        int otherPlayersDice = Math.max(0, totalDiceInGame - myTotalDice);
         
         // Calculate how many more dice we need from others
         int neededFromOthers = targetQuantity - analysis.diceInMyHand;
@@ -383,13 +410,13 @@ public class MediumAIService {
             return analysis;
         }
         
-        // Probability of rolling the target face is 1/6 per die
-        // Expected count from other players = otherPlayersDice * (1/6)
-        analysis.expectedCount = analysis.diceInMyHand + (otherPlayersDice / 6.0);
-        
+        // Probability of rolling the target face per die: 1/6, or 2/6 in
+        // Liar's Dice where ones are wild towards any non-one face.
+        double p = pForFace(targetFace, wildOnes);
+        analysis.expectedCount = analysis.diceInMyHand + otherPlayersDice * p;
+
         // Calculate probability using binomial distribution approximation
-        // P(X >= neededFromOthers) where X ~ Binomial(otherPlayersDice, 1/6)
-        double p = 1.0 / 6.0; // Probability per die
+        // P(X >= neededFromOthers) where X ~ Binomial(otherPlayersDice, p)
         double expectedFromOthers = otherPlayersDice * p;
         double variance = otherPlayersDice * p * (1 - p);
         double stdDev = Math.sqrt(variance);
@@ -424,7 +451,7 @@ public class MediumAIService {
         
         // Critical check: if someone bids way more than what we have + reasonable expectation
         // Example: we have 2 of a value, bid is 7+ of that value
-        double maxReasonable = analysis.diceInMyHand + ((otherPlayersDice / 6.0) * 1.5);
+        double maxReasonable = analysis.diceInMyHand + (otherPlayersDice * pForFace(targetFace, wildOnes) * 1.5);
         if (targetQuantity > maxReasonable) {
             baseConfidence *= 0.5; // 50% penalty for statistically improbable bids
             System.out.println(String.format("🧠 Bid exceeds reasonable max (bid=%d, maxReasonable=%.1f)", 
@@ -449,12 +476,9 @@ public class MediumAIService {
     /**
      * Simulate AI thinking delay
      * @param isFirstTurn true if this is the first move of the round (no current bid)
-     * @return delay in milliseconds - around 6 seconds for first turn, 0.5-1.5 seconds otherwise
+     * @return always 0 — bots play instantly; pacing is the selected delay only
      */
     public long getThinkingDelay(boolean isFirstTurn) {
-        if (isFirstTurn) {
-            return (long) (Math.random() * 1000) + 5500; // 5.5-6.5 seconds
-        }
-        return (long) (Math.random() * 1000) + 500; // 0.5-1.5 seconds
+        return 0;
     }
 }

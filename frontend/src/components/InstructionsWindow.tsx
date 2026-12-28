@@ -93,17 +93,18 @@ const InstructionsWindow: React.FC<InstructionsWindowProps> = ({ isOpen, onClose
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-      <div 
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-2">
+      <div
         ref={containerRef}
         onMouseDown={handleMouseDown}
-        className="bg-amber-900 border-4 border-amber-700 rounded-3xl p-6 w-full max-w-md select-none shadow-2xl"
+        className="bg-amber-900 border-4 border-amber-700 rounded-3xl p-4 md:p-6 w-full max-w-md max-h-[calc(100dvh-1rem)] overflow-y-auto chat-scrollbar select-none shadow-2xl"
         style={{
           position: 'absolute',
           left: position?.x || '50%',
           top: position?.y || '50%',
           transform: position ? 'none' : 'translate(-50%, -50%)',
-          cursor: isDragging ? 'grabbing' : 'default'
+          cursor: isDragging ? 'grabbing' : 'default',
+          maxWidth: 'min(28rem, calc(100vw - 1rem))'
         }}
       >
         {/* Header - Draggable Area */}
@@ -128,6 +129,9 @@ const InstructionsWindow: React.FC<InstructionsWindowProps> = ({ isOpen, onClose
             <li>{t('instructions.doubt')}</li>
             <li>{t('instructions.spotOn')}</li>
             <li>{t('instructions.winRound')}</li>
+            <li>{t('modes.classicHelp')}</li>
+            <li>{t('modes.liarsHelp')}</li>
+            <li>{t('modes.mixedHelp')}</li>
           </ul>
         </div>
       </div>

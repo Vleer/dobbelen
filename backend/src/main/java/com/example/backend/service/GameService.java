@@ -66,6 +66,9 @@ public class GameService {
     @Autowired
     private HardAIService hardAIService;
 
+    @Autowired
+    private OefaBotService oefaBotService = new OefaBotService();
+
     /**
      * On startup, clear all in-memory games.
      * This ensures that when a new version of the application is published,
@@ -98,7 +101,12 @@ public class GameService {
         Player player = game.getPlayers().stream()
                 .filter(p -> p.getId().equals(playerId))
                 .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Player not found in game"));
+                // Bot-game spectators keep their token and may read the
+                // (dice-hidden) game, they just cannot act as players.
+                .orElseGet(() -> game.getSpectator(playerId));
+        if (player == null) {
+            throw new IllegalArgumentException("Player not found in game");
+        }
         if (!player.matchesToken(token)) {
             throw new SecurityException("Invalid player token");
         }
@@ -182,6 +190,9 @@ public class GameService {
         easyAIService.clearGame(gameId);
         mediumAIService.clearGame(gameId);
         hardAIService.clearGame(gameId);
+        if (oefaBotService != null) {
+            oefaBotService.clearGame(gameId);
+        }
     }
 
     /** Validate a player name: AI players have prefixed names; human players are alphanumeric, max 12 chars. */
@@ -199,13 +210,50 @@ public class GameService {
         }
     }
 
+    /**
+     * OefaBot's strategy was solved for the 2-player (1v1) Classic game with
+     * 3 dice — nowhere else. {@code playerCount} is the seated player count
+     * the game would have with OefaBot in it.
+     */
+    private static void assertOefaEligible(GameMode mode, int diceCount, boolean hasOefa, int playerCount) {
+        if (hasOefa && !(mode == GameMode.CLASSIC && diceCount == 3 && playerCount == 2)) {
+            throw new IllegalArgumentException(
+                    "OefaBot only supports 1v1 Classic Dobbelen with 3 dice per player");
+        }
+    }
+
+    /**
+     * Start-time OefaBot gate (the only place the 1v1 limit is enforced for
+     * multiplayer games): the players who will actually play — seated
+     * non-spectators, or just the bots in a bot game — must be exactly two
+     * in Classic with 3 dice when OefaBot is among them.
+     */
+    private static void assertOefaStartEligible(Game game, List<Player> playing) {
+        boolean hasOefa = playing.stream().anyMatch(p -> OefaBotService.AI_TYPE.equals(p.getAiType()));
+        if (hasOefa && !(game.getGameMode() == GameMode.CLASSIC
+                && game.getStartingDiceCount() == 3 && playing.size() == 2)) {
+            throw new IllegalArgumentException(
+                    "OefaBot only supports 1v1 Classic Dobbelen with 3 dice per player"
+                            + " — spectate or remove extra players before starting");
+        }
+    }
+
     public Game createGame(List<String> playerNames) {
-        if (playerNames == null || playerNames.size() < 3) {
+        return createGame(playerNames, GameMode.CLASSIC, GameRules.DEFAULT_DICE_PER_PLAYER);
+    }
+
+    public Game createGame(List<String> playerNames, GameMode gameMode, int startingDiceCount) {
+        // 2-player games exist only as OefaBot 1v1s; everything else needs 3+.
+        boolean oefa1v1 = playerNames != null && playerNames.size() == 2
+                && playerNames.stream().anyMatch(n -> OefaBotService.AI_TYPE.equals(resolveAiTypeFromName(n)));
+        if (playerNames == null || (playerNames.size() < 3 && !oefa1v1)) {
             throw new IllegalArgumentException("Game requires at least 3 players");
         }
         if (playerNames.size() > MAX_PLAYERS) {
             throw new IllegalArgumentException("Game supports at most " + MAX_PLAYERS + " players");
         }
+        int diceCount = GameRules.normalizeDicePerPlayer(startingDiceCount);
+        GameMode mode = gameMode != null ? gameMode : GameMode.CLASSIC;
 
         List<Player> players = new ArrayList<>();
         for (int i = 0; i < playerNames.size(); i++) {
@@ -217,11 +265,17 @@ public class GameService {
             players.add(new Player(name, color, aiType));
         }
 
+        assertOefaEligible(mode, diceCount,
+                players.stream().anyMatch(p -> OefaBotService.AI_TYPE.equals(p.getAiType())),
+                players.size());
+
         Game game = new Game(players);
+        game.setGameMode(mode);
+        game.setStartingDiceCount(diceCount);
 
         // Roll initial dice for all players
         for (Player player : game.getPlayers()) {
-            player.rollDice();
+            player.rollDice(diceCount);
         }
 
         games.put(game.getId(), game);
@@ -230,12 +284,22 @@ public class GameService {
     }
 
     public Game createGame(List<CreateGameRequest.PlayerInfo> playerInfos, boolean usePlayerInfo) {
-        if (playerInfos == null || playerInfos.size() < 3) {
+        return createGame(playerInfos, usePlayerInfo, GameMode.CLASSIC, GameRules.DEFAULT_DICE_PER_PLAYER);
+    }
+
+    public Game createGame(List<CreateGameRequest.PlayerInfo> playerInfos, boolean usePlayerInfo,
+            GameMode gameMode, int startingDiceCount) {
+        boolean oefa1v1 = playerInfos != null && playerInfos.size() == 2
+                && playerInfos.stream().anyMatch(i -> OefaBotService.AI_TYPE.equals(i.getAiType())
+                        || OefaBotService.AI_TYPE.equals(resolveAiTypeFromName(i.getName())));
+        if (playerInfos == null || (playerInfos.size() < 3 && !oefa1v1)) {
             throw new IllegalArgumentException("Game requires at least 3 players");
         }
         if (playerInfos.size() > MAX_PLAYERS) {
             throw new IllegalArgumentException("Game supports at most " + MAX_PLAYERS + " players");
         }
+        int diceCount = GameRules.normalizeDicePerPlayer(startingDiceCount);
+        GameMode mode = gameMode != null ? gameMode : GameMode.CLASSIC;
 
         List<Player> players = new ArrayList<>();
         for (int i = 0; i < playerInfos.size(); i++) {
@@ -247,11 +311,17 @@ public class GameService {
             players.add(new Player(info.getName(), color, info.getAiType()));
         }
 
+        assertOefaEligible(mode, diceCount,
+                players.stream().anyMatch(p -> OefaBotService.AI_TYPE.equals(p.getAiType())),
+                players.size());
+
         Game game = new Game(players);
-        
+        game.setGameMode(mode);
+        game.setStartingDiceCount(diceCount);
+
         // Roll initial dice for all players
         for (Player player : game.getPlayers()) {
-            player.rollDice();
+            player.rollDice(diceCount);
         }
 
         games.put(game.getId(), game);
@@ -297,13 +367,20 @@ public class GameService {
             return; // Don't start new round if game is over
         }
 
+        // Liar's Dice is a single game: hands continue via continueGame(), never rounds.
+        if (game.getGameMode() == GameMode.LIARS_DICE) {
+            System.out.println("Liar's Dice game has no rounds, not starting new round");
+            return;
+        }
+
         System.out.println("Starting new round " + (game.getRoundNumber() + 1) + " for game " + gameId);
 
-        // Round reset: bring everyone back. Elimination is per-round only.
+        // Round reset: bring everyone back with a full set of dice.
+        // Elimination (and dice loss in Mixed) is per-round only.
         game.getEliminatedPlayers().clear();
         for (Player player : game.getPlayers()) {
-            player.reset();
-            player.rollDice();
+            player.resetForRound(game.getStartingDiceCount());
+            player.rollDice(game.getStartingDiceCount());
         }
 
         // Always start the round with the dealer (button already advanced at round end)
@@ -349,9 +426,10 @@ public class GameService {
         }
 
         List<Player> activePlayers = game.getActivePlayers();
-        // No wild cards - only count exact face value matches
+        // Ones are wild only in Liar's Dice (and only towards non-one bids);
+        // Classic/Mixed count exact face matches, as before.
         int actualCount = com.example.backend.model.GameRules.countDiceWithValue(activePlayers,
-                currentBid.getFaceValue(), false);
+                currentBid.getFaceValue(), game.getGameMode().wildOnesFor(currentBid.getFaceValue()));
         
         System.out.println("DOUBT: Player " + doubtingPlayerId + " doubted " +
                 currentBid.getQuantity() + " " + currentBid.getFaceValue() + "s. " +
@@ -373,6 +451,7 @@ public class GameService {
             Player copy = new Player(player.getName());
             copy.setId(player.getId());
             copy.setDice(new ArrayList<>(player.getDice())); // Copy dice values
+            copy.setDiceCount(player.getDiceCount()); // Pool size at reveal (pre-loss)
             copy.setEliminated(player.isEliminated());
             copy.setWinTokens(player.getWinTokens());
             copy.setColor(player.getColor()); // Copy color so it's available even if player leaves
@@ -406,8 +485,9 @@ public class GameService {
         broadcastGameUpdate(gameId); // Broadcast dice reveal
         System.out.println("🎲 DOUBT: Broadcasted game update with showAllDice=true for game " + gameId);
 
-        // Eliminate the player
-        game.eliminatePlayer(eliminatedPlayerId);
+        // Apply the loss: eliminated outright (Classic) or down one die
+        // (Liar's Dice / Mixed, eliminated only when that was the last die).
+        game.applyHandLoss(eliminatedPlayerId);
 
         // Reset the current bid after elimination
         game.setCurrentBid(null);
@@ -489,9 +569,10 @@ public class GameService {
         }
 
         List<Player> activePlayers = game.getActivePlayers();
-        // No wild cards - only count exact face value matches
+        // Ones are wild only in Liar's Dice (and only towards non-one bids);
+        // Classic/Mixed count exact face matches, as before.
         int actualCount = com.example.backend.model.GameRules.countDiceWithValue(activePlayers,
-                currentBid.getFaceValue(), false);
+                currentBid.getFaceValue(), game.getGameMode().wildOnesFor(currentBid.getFaceValue()));
         
         System.out.println("SPOT ON: Player " + spotOnPlayerId + " called spot on for " +
                 currentBid.getQuantity() + " " + currentBid.getFaceValue() + "s. " +
@@ -505,6 +586,7 @@ public class GameService {
                 Player copy = new Player(player.getName());
                 copy.setId(player.getId());
                 copy.setDice(new ArrayList<>(player.getDice())); // Copy dice values
+            copy.setDiceCount(player.getDiceCount()); // Pool size at reveal (pre-loss)
                 copy.setEliminated(player.isEliminated());
                 copy.setWinTokens(player.getWinTokens());
                 copy.setColor(player.getColor()); // Copy color so it's available even if player leaves
@@ -566,6 +648,7 @@ public class GameService {
                 Player copy = new Player(player.getName());
                 copy.setId(player.getId());
                 copy.setDice(new ArrayList<>(player.getDice())); // Copy dice values
+            copy.setDiceCount(player.getDiceCount()); // Pool size at reveal (pre-loss)
                 copy.setEliminated(player.isEliminated());
                 copy.setWinTokens(player.getWinTokens());
                 copy.setColor(player.getColor()); // Copy color so it's available even if player leaves
@@ -599,8 +682,8 @@ public class GameService {
             broadcastGameUpdate(gameId); // Broadcast dice reveal
             System.out.println("🎲 SPOT_ON_WRONG: Broadcasted game update with showAllDice=true for game " + gameId);
 
-            // Spot on is wrong - spot on player is eliminated
-            game.eliminatePlayer(spotOnPlayerId);
+            // Spot on is wrong - spot-on player loses (out, or down one die in dice-loss modes)
+            game.applyHandLoss(spotOnPlayerId);
 
             // Reset the current bid after elimination
             game.setCurrentBid(null);
@@ -676,7 +759,7 @@ public class GameService {
             throw new IllegalArgumentException("Face value must be between 1 and 6");
         }
         int maxPossibleDice = game.getActivePlayers().stream()
-                .mapToInt(p -> p.getDice().size())
+                .mapToInt(Player::getDiceCount)
                 .sum();
         if (quantity < 1 || quantity > maxPossibleDice) {
             throw new IllegalArgumentException("Quantity must be between 1 and " + maxPossibleDice);
@@ -761,14 +844,114 @@ public class GameService {
 
     // Multiplayer methods
     public Game createMultiplayerGame(boolean isPrivate) {
+        return createMultiplayerGame(isPrivate, GameMode.CLASSIC, GameRules.DEFAULT_DICE_PER_PLAYER);
+    }
+
+    public Game createMultiplayerGame(boolean isPrivate, GameMode gameMode, int startingDiceCount) {
         Game game = new Game();
         game.setMultiplayer(true);
         game.setPrivate(isPrivate);
         game.setMaxPlayers(4);
+        game.setGameMode(gameMode);
+        game.setStartingDiceCount(startingDiceCount);
         game.setWaitingForPlayers(true);
         game.setState(GameState.WAITING_FOR_PLAYERS);
         game.setLastHostLobbyPresenceAt(System.currentTimeMillis());
         games.put(game.getId(), game);
+        return game;
+    }
+
+    /**
+     * Host-only: change game mode / starting dice while the lobby is waiting.
+     * Guests see the new settings on the next broadcast.
+     */
+    public Game updateGameSettings(String gameId, String requestingPlayerId,
+            GameMode gameMode, int startingDiceCount) {
+        return updateGameSettings(gameId, requestingPlayerId, gameMode, startingDiceCount, null, null);
+    }
+
+    /**
+     * Partial lobby settings update: any null argument leaves that setting
+     * unchanged (mode/dice sent together by the mode selector, bot-game
+     * fields sent on their own by the bot-game toggle).
+     */
+    public Game updateGameSettings(String gameId, String requestingPlayerId,
+            GameMode gameMode, Integer startingDiceCount, Boolean botGame, Integer botGameDelayMs) {
+        Game game = getGame(gameId);
+        if (game.getState() != GameState.WAITING_FOR_PLAYERS) {
+            throw new IllegalArgumentException("Can only change game settings in the lobby");
+        }
+        if (!game.isHost(requestingPlayerId)) {
+            throw new IllegalArgumentException("Only the host can change game settings");
+        }
+        GameMode newMode = gameMode != null ? gameMode : game.getGameMode();
+        int newDice = startingDiceCount != null
+                ? GameRules.normalizeDicePerPlayer(startingDiceCount)
+                : game.getStartingDiceCount();
+        // No OefaBot enforcement mid-lobby: mode/dice may change freely and
+        // the 1v1 limit is only checked when the game starts.
+        game.setGameMode(newMode);
+        game.setStartingDiceCount(newDice);
+        for (Player player : game.getPlayers()) {
+            player.setDiceCount(newDice);
+        }
+        if (botGame != null) {
+            game.setBotGame(botGame);
+        }
+        if (botGameDelayMs != null) {
+            game.setBotGameDelayMs(botGameDelayMs);
+        }
+        broadcastGameUpdate(gameId);
+        return game;
+    }
+
+    /**
+     * Lobby spectating. Anyone seated may spectate themselves (and later
+     * take a seat again, if one is free). The host may additionally spectate
+     * other human players — that is imposed and cannot be undone by the
+     * target. Spectators sit outside {@code players}, so they never count
+     * towards the player count or the two-player start minimum.
+     */
+    public Game setSpectator(String gameId, String requestingPlayerId, String targetPlayerId, boolean spectator) {
+        Game game = getGame(gameId);
+        if (game.getState() != GameState.WAITING_FOR_PLAYERS) {
+            throw new IllegalArgumentException("Can only change spectators in the lobby");
+        }
+        if (targetPlayerId == null || targetPlayerId.isBlank()) {
+            throw new IllegalArgumentException("Missing target player");
+        }
+        boolean self = targetPlayerId.equals(requestingPlayerId);
+
+        if (spectator) {
+            Player target = game.getPlayers().stream()
+                    .filter(p -> p.getId().equals(targetPlayerId))
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("Player not found in game"));
+            if (target.isAI()) {
+                throw new IllegalArgumentException("Bots cannot spectate");
+            }
+            if (!self && !game.isHost(requestingPlayerId)) {
+                throw new IllegalArgumentException("Only the host can make other players spectators");
+            }
+            game.moveToSpectators(target, !self);
+        } else {
+            if (!self) {
+                throw new IllegalArgumentException("Only the spectator themselves can take a seat again");
+            }
+            Player target = game.getSpectator(targetPlayerId);
+            if (target == null) {
+                throw new IllegalArgumentException("Player is not a spectator");
+            }
+            if (target.isHostImposedSpectator()) {
+                throw new IllegalArgumentException("The host made you a spectator — you cannot undo that");
+            }
+            if (game.getPlayers().size() >= game.getMaxPlayers()) {
+                throw new IllegalArgumentException("Game is full");
+            }
+            game.seatSpectator(target);
+        }
+
+        broadcastGameUpdate(gameId);
         return game;
     }
 
@@ -824,7 +1007,12 @@ public class GameService {
             System.out.println("JOIN FAILED: Game not found for ID=" + gameId);
             throw new IllegalArgumentException("Game not found");
         }
-        if (!game.canJoin()) {
+        // Bot games may seat up to 4 bots even though humans still occupy
+        // lobby seats pre-start (they spectate once the game starts).
+        boolean botGameBotSlot = game.isBotGame() && game.isMultiplayer() && game.isWaitingForPlayers()
+                && isAiPlayerName(playerName)
+                && game.getPlayers().stream().filter(Player::isAI).count() < 4;
+        if (!game.canJoin() && !botGameBotSlot) {
             System.out.println("JOIN FAILED: Cannot join game, current players=" + game.getPlayers().size() + ", max="
                     + game.getMaxPlayers());
             throw new IllegalArgumentException("Cannot join game");
@@ -850,9 +1038,12 @@ public class GameService {
 
         String color = getNextColor(game);
         String aiType = resolveAiTypeFromName(playerName);
+        // No OefaBot 1v1 enforcement when adding/joining — that is checked
+        // at game start instead (see prepareStart).
         System.out.println("Assigning color " + color + " to player " + playerName + " (AI: " + aiType + ")");
 
         Player player = new Player(playerName, color, aiType);
+        player.setDiceCount(game.getStartingDiceCount());
         game.getPlayers().add(player);
         if (game.getPlayers().size() == 1) {
             game.setHostPlayerId(player.getId());
@@ -1012,6 +1203,12 @@ public class GameService {
         Game game = getGame(gameId);
         if (game == null) {
             throw new IllegalArgumentException("Game not found");
+        }
+        // A spectator leaving just stops watching; the bot game goes on without them.
+        if (game.isSpectator(playerId)) {
+            game.getSpectators().removeIf(p -> p.getId().equals(playerId));
+            broadcastGameUpdate(gameId);
+            return;
         }
         if (game.getState() != GameState.IN_PROGRESS && game.getState() != GameState.ROUND_ENDED) {
             throw new IllegalArgumentException("Can only leave when game is in progress or round ended");
@@ -1207,12 +1404,16 @@ public class GameService {
         if (game == null) {
             throw new IllegalArgumentException("Game not found");
         }
-        // Resolve the player name from game state — never trust the client-supplied name
-        String resolvedName = game.getPlayers().stream()
+        // Resolve the player name from game state — never trust the client-supplied name.
+        // Bot-game spectators may chat too.
+        Player sender = game.getPlayers().stream()
                 .filter(p -> p.getId().equals(playerId))
                 .findFirst()
-                .map(Player::getName)
-                .orElseThrow(() -> new IllegalArgumentException("Player not found in game"));
+                .orElseGet(() -> game.getSpectator(playerId));
+        if (sender == null) {
+            throw new IllegalArgumentException("Player not found in game");
+        }
+        String resolvedName = sender.getName();
         String sanitized = text != null ? text.trim() : "";
         if (sanitized.isEmpty() || sanitized.length() > 200) {
             throw new IllegalArgumentException("Invalid message");
@@ -1272,12 +1473,69 @@ public class GameService {
     }
 
     /**
+     * Restart an ended (bot) game with everything unchanged: same mode,
+     * dice, bot-game delay, seated players and spectators. Any seated
+     * player or spectator may trigger it; the countdown restarts play.
+     */
+    public GameResponse restartEndedGame(String gameId, String playerId) {
+        Game game = games.get(gameId);
+        if (game == null) {
+            throw new IllegalArgumentException("Game not found: " + gameId);
+        }
+        if (game.getState() != GameState.GAME_ENDED) {
+            throw new IllegalArgumentException("Game is not finished yet");
+        }
+        game.setWinner(null);
+        game.setGameWinner(null);
+        game.setPlayersContinued(new ArrayList<>());
+        game.setState(GameState.COUNTDOWN);
+        game.setCountdownEndTime(System.currentTimeMillis() + 3000L);
+        broadcastGameUpdate(gameId);
+        scheduleForGame(gameId, 3000, () -> doActualStart(gameId));
+        return getGameResponse(gameId);
+    }
+
+    /**
+     * Return an ended game to the lobby WAITING state preserving its
+     * settings (mode, dice, bot game + delay) and its people: spectators
+     * take their seats again so the host can retune bots/settings and
+     * start whenever ready. Clients already handle GAME_ENDED -> WAITING
+     * by reopening the lobby.
+     */
+    public GameResponse returnEndedGameToLobby(String gameId, String playerId) {
+        Game game = games.get(gameId);
+        if (game == null) {
+            throw new IllegalArgumentException("Game not found: " + gameId);
+        }
+        if (game.getState() != GameState.GAME_ENDED) {
+            throw new IllegalArgumentException("Game is not finished yet");
+        }
+        List<Player> formerSpectators = new ArrayList<>(game.getSpectators());
+        game.resetForNewGame();
+        for (Player spectator : formerSpectators) {
+            spectator.setHostImposedSpectator(false);
+            spectator.setEliminated(false);
+            spectator.setWinTokens(0);
+            spectator.setDiceCount(game.getStartingDiceCount());
+            spectator.getDice().clear();
+            if (game.getPlayers().stream().noneMatch(p -> p.getId().equals(spectator.getId()))) {
+                game.getPlayers().add(spectator);
+            }
+        }
+        broadcastGameUpdate(gameId);
+        return getGameResponse(gameId);
+    }
+
+    /**
      * Returns the dice values for a specific player in a game.
      * Used by the personal /my-dice endpoint so each player can retrieve their
      * own hidden dice without exposing opponents' values.
      */
     public List<Integer> getPlayerDice(String gameId, String playerId) {
         Game game = getGame(gameId);
+        if (game.isSpectator(playerId)) {
+            return List.of(); // Spectators hold no dice.
+        }
         return game.getPlayers().stream()
                 .filter(p -> p.getId().equals(playerId))
                 .findFirst()
@@ -1298,9 +1556,7 @@ public class GameService {
         if (!game.isHost(requestingPlayerId)) {
             throw new IllegalArgumentException("Only the host can start the game");
         }
-        if (game.getPlayers().size() < 2) {
-            throw new IllegalArgumentException("Not enough players to start game. Minimum 2 players required");
-        }
+        prepareStart(game);
 
         game.setState(GameState.COUNTDOWN);
         game.setCountdownEndTime(System.currentTimeMillis() + 3000L);
@@ -1309,15 +1565,38 @@ public class GameService {
         scheduleForGame(gameId, 3000, () -> doActualStart(gameId));
     }
 
+    /**
+     * Bot-game start prep: humans become spectators and only bots remain
+     * seated. Needs at least 2 bots — checked before anyone is moved, so a
+     * rejected start leaves the lobby untouched.
+     */
+    private void prepareStart(Game game) {
+        if (!game.isBotGame()) {
+            if (game.getPlayers().size() < 2) {
+                throw new IllegalArgumentException("Not enough players to start game. Minimum 2 players required");
+            }
+            assertOefaStartEligible(game, game.getPlayers());
+            return;
+        }
+        long botCount = game.getPlayers().stream().filter(Player::isAI).count();
+        if (botCount < 2) {
+            throw new IllegalArgumentException("Bot game needs at least 2 bot players — add bots first");
+        }
+        // OefaBot's 1v1 limit counts the players who will actually play:
+        // in a bot game that is the bots (humans will be spectators).
+        assertOefaStartEligible(game, game.getPlayers().stream().filter(Player::isAI).toList());
+        game.moveHumanPlayersToSpectators();
+        System.out.println("BOT GAME: humans moved to spectators: "
+                + game.getSpectators().stream().map(Player::getName).toList());
+    }
+
     /** Internal overload used by the WebSocket join flow (host not yet determined). */
     public void startMultiplayerGame(String gameId) {
         Game game = getGame(gameId);
         if (game == null) {
             throw new IllegalArgumentException("Game not found");
         }
-        if (game.getPlayers().size() < 2) {
-            throw new IllegalArgumentException("Not enough players to start game. Minimum 2 players required");
-        }
+        prepareStart(game);
 
         game.setState(GameState.COUNTDOWN);
         game.setCountdownEndTime(System.currentTimeMillis() + 3000L);
@@ -1332,9 +1611,12 @@ public class GameService {
             return;
         }
         for (Player player : game.getPlayers()) {
-            player.reset();
-            player.rollDice();
+            player.setWinTokens(0);
+            player.resetForRound(game.getStartingDiceCount());
+            player.rollDice(game.getStartingDiceCount());
         }
+        game.setWinner(null);
+        game.setGameWinner(null);
         game.setDealerIndex(0);
         game.setRoundStartDealerIndex(0);
         game.setCurrentPlayerIndex(0);
@@ -1405,6 +1687,13 @@ public class GameService {
      * Sets winner, ROUND_ENDED state, adds win token, and either ends the game or schedules the next round.
      */
     private void finishRoundWithOneWinner(Game game, String gameId, Player roundWinner) {
+        // Liar's Dice: one game only — the last player with dice wins it all, no token.
+        if (game.getGameMode() == GameMode.LIARS_DICE) {
+            game.finishStandaloneGame(roundWinner.getId());
+            System.out.println("Liar's Dice game ended! Winner: " + roundWinner.getName());
+            hardAIService.onGameEnded(game);
+            return;
+        }
         game.setWinner(roundWinner.getId());
         game.setState(GameState.ROUND_ENDED);
         boolean gameEnded = game.addRoundWinner(roundWinner.getId());
@@ -1462,7 +1751,9 @@ public class GameService {
             game.clearCurrentHandBidHistory();
             System.out.println("🔄 CONTINUE: Cleared current hand bid history for new hand");
 
-            // Reroll dice for all remaining active players
+            // Reroll dice for all remaining active players. rollDice() uses each
+            // player's current pool, so dice-loss modes reroll the reduced count
+            // while Classic always rerolls the full starting set.
             for (Player player : game.getActivePlayers()) {
                 player.rollDice();
             }
@@ -1521,10 +1812,11 @@ public class GameService {
                     ") in game " + gameId);
 
             // Check if AI can act (use appropriate service based on AI type)
-            String aiType = currentPlayer.getAiType();
+            String aiType = effectiveAiType(game, currentPlayer);
             boolean canAct = switch (aiType != null ? aiType : "") {
                 case "HARD_AI" -> hardAIService.canAIAct(gameId, game.getRoundNumber(), currentPlayer.getId());
                 case "MEDIUM_AI" -> mediumAIService.canAIAct(gameId, game.getRoundNumber(), currentPlayer.getId());
+                case "OEFA_BOT" -> oefaBotService.canAIAct(gameId, game.getRoundNumber(), currentPlayer.getId());
                 default -> easyAIService.canAIAct(gameId, game.getRoundNumber(), currentPlayer.getId());
             };
 
@@ -1537,6 +1829,7 @@ public class GameService {
             boolean canActAfterRound = switch (aiType != null ? aiType : "") {
                 case "HARD_AI" -> hardAIService.canActAfterRoundEnd(gameId, game.isShowAllDice());
                 case "MEDIUM_AI" -> mediumAIService.canActAfterRoundEnd(gameId, game.isShowAllDice());
+                case "OEFA_BOT" -> oefaBotService.canActAfterRoundEnd(gameId, game.isShowAllDice());
                 default -> easyAIService.canActAfterRoundEnd(gameId, game.isShowAllDice());
             };
 
@@ -1572,15 +1865,19 @@ public class GameService {
         }
     }
 
-    /** Easy: "AI ", Medium: "🧠AI ", Hard: "🎯AI " */
+    /** Easy: "AI ", Medium: "🧠AI ", Hard: "🎯AI ", OefaBot: "OefaBot" (exact bot name). */
     static boolean isAiPlayerName(String name) {
-        return name != null && (name.startsWith("AI ") || name.startsWith("🧠AI ") || name.startsWith("🎯AI "));
+        return name != null && (name.startsWith("AI ") || name.startsWith("🧠AI ") || name.startsWith("🎯AI ")
+                || name.startsWith("OefaBot"));
     }
 
     /** Resolve AI type from name prefix. Hard checked before Easy since both could match poorly. */
     static String resolveAiTypeFromName(String name) {
         if (name == null) {
             return null;
+        }
+        if (name.startsWith("OefaBot")) {
+            return OefaBotService.AI_TYPE;
         }
         if (name.startsWith("🎯AI ")) {
             return "HARD_AI";
@@ -1595,6 +1892,9 @@ public class GameService {
     }
 
     private static String aiTypeLabel(String aiType) {
+        if (OefaBotService.AI_TYPE.equals(aiType)) {
+            return "OefaBot";
+        }
         if ("HARD_AI".equals(aiType)) {
             return "Hard";
         }
@@ -1605,11 +1905,22 @@ public class GameService {
     }
 
     /**
-     * Execute an AI player's turn
+     * OefaBot only plays in its home configuration (Classic, 3 dice); if a
+     * game somehow holds one elsewhere (e.g. settings changed around it),
+     * it falls back to the Medium brain rather than the 3×3 table.
      */
+    private static String effectiveAiType(Game game, Player player) {
+        String aiType = player.getAiType();
+        if (OefaBotService.AI_TYPE.equals(aiType) && !OefaBotService.isEligible(game)) {
+            return "MEDIUM_AI";
+        }
+        return aiType;
+    }
+
+    /** Execute an AI player's turn. */
     private void executeAITurn(Game game, Player aiPlayer) {
         String gameId = game.getId();
-        String aiType = aiPlayer.getAiType();
+        String aiType = effectiveAiType(game, aiPlayer);
         String label = aiTypeLabel(aiType);
 
         System.out.println("🤖 " + label + " AI " + aiPlayer.getName() + " is thinking...");
@@ -1618,6 +1929,7 @@ public class GameService {
         switch (aiType != null ? aiType : "") {
             case "HARD_AI" -> hardAIService.markAIAction(gameId, game.getRoundNumber(), aiPlayer.getId());
             case "MEDIUM_AI" -> mediumAIService.markAIAction(gameId, game.getRoundNumber(), aiPlayer.getId());
+            case "OEFA_BOT" -> oefaBotService.markAIAction(gameId, game.getRoundNumber(), aiPlayer.getId());
             default -> easyAIService.markAIAction(gameId, game.getRoundNumber(), aiPlayer.getId());
         }
 
@@ -1629,6 +1941,7 @@ public class GameService {
             long thinkingDelay = switch (aiType != null ? aiType : "") {
                 case "HARD_AI" -> hardAIService.getThinkingDelay(isFirstTurn);
                 case "MEDIUM_AI" -> mediumAIService.getThinkingDelay(isFirstTurn);
+                case "OEFA_BOT" -> oefaBotService.getThinkingDelay(isFirstTurn);
                 default -> easyAIService.getThinkingDelay(isFirstTurn);
             };
 
@@ -1643,7 +1956,12 @@ public class GameService {
             Integer quantity = null;
             Integer faceValue = null;
 
-            if ("HARD_AI".equals(aiType)) {
+            if ("OEFA_BOT".equals(aiType)) {
+                OefaBotService.AIAction action = oefaBotService.generateAction(game, aiPlayer);
+                actionType = action.getAction();
+                quantity = action.getQuantity();
+                faceValue = action.getFaceValue();
+            } else if ("HARD_AI".equals(aiType)) {
                 HardAIService.AIAction action = hardAIService.generateOptimalAction(game, aiPlayer);
                 actionType = action.getAction();
                 quantity = action.getQuantity();
@@ -1657,7 +1975,8 @@ public class GameService {
                 EasyAIService.AIAction action = easyAIService.generateRandomAction(
                         game.getCurrentBid(),
                         game.getPlayers().size(),
-                        game.getRoundNumber());
+                        game.getRoundNumber(),
+                        game.totalActiveDiceCount());
                 actionType = action.getAction();
                 quantity = action.getQuantity();
                 faceValue = action.getFaceValue();
@@ -1681,6 +2000,12 @@ public class GameService {
                     break;
                 default:
                     System.err.println("Unknown AI action: " + actionType);
+            }
+
+            // Bot games are for watching: pause after each move so the pace
+            // stays followable (the turn lock is held during the pause).
+            if (game.isBotGame() && game.getBotGameDelayMs() > 0) {
+                Thread.sleep(game.getBotGameDelayMs());
             }
 
             System.out.println("🤖 AI DONE: " + aiPlayer.getName() + " completed " + actionType);

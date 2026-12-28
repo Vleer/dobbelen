@@ -29,65 +29,16 @@ class AIThinkingDelayTest {
     }
 
     @Test
-    void testEasyAIFirstTurnDelay() {
-        EasyAIService service = new EasyAIService();
-        
-        long firstTurnDelay = service.getThinkingDelay(true);
-        assertTrue(firstTurnDelay >= 5500 && firstTurnDelay <= 6500, 
-            "First turn delay should be between 5.5 and 6.5 seconds, got: " + firstTurnDelay);
-        
-        long normalDelay = service.getThinkingDelay(false);
-        assertTrue(normalDelay >= 500 && normalDelay <= 1500, 
-            "Normal turn delay should be between 0.5 and 1.5 seconds, got: " + normalDelay);
-    }
-
-    @Test
-    void testMediumAIFirstTurnDelay() {
-        MediumAIService service = new MediumAIService();
-        
-        long firstTurnDelay = service.getThinkingDelay(true);
-        assertTrue(firstTurnDelay >= 5500 && firstTurnDelay <= 6500, 
-            "First turn delay should be between 5.5 and 6.5 seconds, got: " + firstTurnDelay);
-        
-        long normalDelay = service.getThinkingDelay(false);
-        assertTrue(normalDelay >= 500 && normalDelay <= 1500, 
-            "Normal turn delay should be between 0.5 and 1.5 seconds, got: " + normalDelay);
-    }
-
-    @Test
-    void testHardAIThinkingDelayCappedAt10Seconds() {
-        HardAIService service = createHardAI();
-
-        for (int i = 0; i < 20; i++) {
-            long firstTurnDelay = service.getThinkingDelay(true);
-            long normalDelay = service.getThinkingDelay(false);
-
-            assertTrue(firstTurnDelay <= 10_000,
-                "Hard AI first turn must not exceed 10s, got: " + firstTurnDelay);
-            assertTrue(normalDelay <= 10_000,
-                "Hard AI normal turn must not exceed 10s, got: " + normalDelay);
-            assertTrue(firstTurnDelay >= 6500 && firstTurnDelay <= 8500,
-                "Hard AI first turn expected 6.5–8.5s, got: " + firstTurnDelay);
-            assertTrue(normalDelay >= 1500 && normalDelay <= 3500,
-                "Hard AI normal turn expected 1.5–3.5s, got: " + normalDelay);
-            assertTrue(firstTurnDelay > normalDelay,
-                "First turn delay should be longer than normal turn delay");
-        }
-    }
-    
-    @Test
-    void testFirstTurnDelayIsConsistentlyLonger() {
-        EasyAIService easyService = new EasyAIService();
-        MediumAIService mediumService = new MediumAIService();
-        HardAIService hardService = createHardAI();
-        
-        for (int i = 0; i < 10; i++) {
-            assertTrue(easyService.getThinkingDelay(true) > easyService.getThinkingDelay(false));
-            assertTrue(mediumService.getThinkingDelay(true) > mediumService.getThinkingDelay(false));
-            long hardFirst = hardService.getThinkingDelay(true);
-            long hardNormal = hardService.getThinkingDelay(false);
-            assertTrue(hardFirst > hardNormal);
-            assertTrue(hardFirst <= 10_000 && hardNormal <= 10_000);
-        }
+    void botsHaveNoBuiltInThinkingDelay() {
+        // Bots act immediately; pacing in bot games comes only from the
+        // selected delay-after-move setting handled by GameService.
+        assertEquals(0, new EasyAIService().getThinkingDelay(true));
+        assertEquals(0, new EasyAIService().getThinkingDelay(false));
+        assertEquals(0, new MediumAIService().getThinkingDelay(true));
+        assertEquals(0, new MediumAIService().getThinkingDelay(false));
+        assertEquals(0, createHardAI().getThinkingDelay(true));
+        assertEquals(0, createHardAI().getThinkingDelay(false));
+        assertEquals(0, new OefaBotService().getThinkingDelay(true));
+        assertEquals(0, new OefaBotService().getThinkingDelay(false));
     }
 }

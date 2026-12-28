@@ -7,6 +7,7 @@ import SettingsPanel from "./components/SettingsPanel";
 import ChatPanel from "./components/ChatPanel";
 import ChatIcon from "./components/ChatIcon";
 import ChatMessageToasts from "./components/ChatMessageToasts";
+import { VolumeOnIcon, VolumeOffIcon, SettingsIcon } from "./components/Icons";
 import { LanguageProvider } from "./contexts/LanguageContext";
 import { StatisticsProvider } from "./contexts/StatisticsContext";
 import { SettingsProvider } from "./contexts/SettingsContext";
@@ -15,6 +16,7 @@ import { gameApi } from "./api/gameApi";
 import { getSessionLikeStorage } from "./config/storage";
 import { setActiveGameId, clearPlayerToken, getPlayerToken } from "./config/playerToken";
 import { audioService } from "./services/audioService";
+import { playHoverPop } from "./utils/hoverPop";
 import { getPlayerColorFromString } from "./utils/playerColors";
 import useWindowSize from "./utils/useWindowSize";
 
@@ -192,7 +194,6 @@ function App() {
   };
 
   const handleToggleLobbyChat = () => {
-    audioService.playRaise();
     setShowLobbyChat((prev) => {
       const next = !prev;
       if (next) {
@@ -213,14 +214,39 @@ function App() {
     setInitialGameLastSeenChatCount(lastSeenIncomingCount);
   }, []);
 
+  const interactiveSelector =
+    'button, a, [role="button"], input[type="checkbox"], input[type="radio"]';
+
+  const handleLobbyHover = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (appState !== 'lobby' || e.pointerType === 'touch') return;
+    const target = e.target instanceof Element ? e.target.closest(interactiveSelector) : null;
+    if (!target) return;
+    if (e.relatedTarget instanceof Node && target.contains(e.relatedTarget)) return;
+    playHoverPop(target);
+  };
+
+  const handleLobbyClickSound = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (appState !== 'lobby') return;
+    const target = e.target instanceof Element ? e.target.closest(interactiveSelector) : null;
+    if (!target) return;
+    if (target instanceof HTMLButtonElement && target.disabled) return;
+    if (target.getAttribute('aria-disabled') === 'true') return;
+    audioService.playTap();
+  };
+
   return (
     <LanguageProvider>
       <StatisticsProvider>
         <SettingsProvider>
-          <div className="min-h-screen relative" style={{ backgroundColor: 'var(--felt-bg)' }}>
+          <div
+            className={`h-full relative overflow-hidden flex flex-col ${appState === 'lobby' ? 'lobby-backdrop' : ''}`}
+            style={{ backgroundColor: 'var(--felt-bg)' }}
+            onPointerOver={appState === 'lobby' ? handleLobbyHover : undefined}
+            onClick={appState === 'lobby' ? handleLobbyClickSound : undefined}
+          >
             {/* Language Selector + Settings - Only show in lobby */}
             {appState === 'lobby' && (
-              <div className="absolute top-0 left-0 right-0 z-50 pl-2 pr-11 pt-1.5 pb-1 md:pl-3 md:pr-3 md:pt-2 md:pb-1.5">
+              <div className="relative z-50 shrink-0 pl-2 pr-11 pt-1.5 pb-1 md:pl-3 md:pr-3 md:pt-2 md:pb-1.5">
                 <a
                   href={kacenkaUrl}
                   target={isNativePlatform ? '_blank' : undefined}
@@ -231,24 +257,30 @@ function App() {
                 >
                   <span aria-hidden="true">🦆</span>
                 </a>
-                <div className="mx-auto rounded-full menu-shell menu-header-shell shadow-2xl">
+                <div className="mx-auto rounded-full menu-shell menu-header-shell game-topbar-shell shadow-2xl">
                   <div className="menu-header-row">
                   <button
                     onClick={() => setIsLobbyMuted((m) => !m)}
+                    onMouseEnter={(e) => playHoverPop(e.currentTarget)}
                     className="rounded-full menu-pill menu-pill-fixed menu-pill-icon font-medium shadow touch-manipulation min-h-[44px] min-w-[44px]"
                     aria-label={isLobbyMuted ? "Unmute" : "Mute"}
                   >
-                    {isLobbyMuted ? "🔇" : "🔊"}
+                    <span className="w-5 h-5 block">
+                      {isLobbyMuted ? <VolumeOffIcon /> : <VolumeOnIcon />}
+                    </span>
                   </button>
                  <div className="relative" ref={lobbySettingsAnchorRef}>
                   <button
                     type="button"
                     onClick={() => setShowLobbySettings((s) => !s)}
+                    onMouseEnter={(e) => playHoverPop(e.currentTarget)}
                     className="rounded-full menu-pill menu-pill-fixed menu-pill-icon font-medium shadow touch-manipulation min-h-[44px] min-w-[44px]"
                     aria-label="Settings"
                     aria-expanded={showLobbySettings}
                   >
-                    ⚙
+                    <span className="w-5 h-5 block">
+                      <SettingsIcon />
+                    </span>
                   </button>
                   <SettingsPanel
                     isOpen={showLobbySettings}
@@ -264,16 +296,14 @@ function App() {
                     <button
                       type="button"
                       onClick={handleToggleLobbyChat}
+                      onMouseEnter={(e) => playHoverPop(e.currentTarget)}
                       className={`rounded-full menu-pill menu-pill-fixed menu-pill-icon font-medium shadow touch-manipulation min-h-[44px] min-w-[44px] relative flex items-center justify-center ${
                         Math.max(0, countIncomingMessages(lobbyGame.chatMessages, lobbyPlayerId) - lastSeenLobbyChatCount) > 0 ? 'animate-pulse' : ''
                       }`}
                       aria-label="Chat"
                       aria-expanded={showLobbyChat}
-                      style={{
-                        ...(showLobbyChat ? { backgroundColor: 'var(--menu-button-hover-bg)', borderColor: 'var(--game-border-strong)' } : {})
-                      }}
                     >
-                      <span className="w-5 h-5 transition-transform" style={{ color: showLobbyChat ? 'var(--game-accent-text)' : 'var(--menu-button-text)' }}>
+                      <span className="w-5 h-5 transition-transform" style={{ color: showLobbyChat ? 'var(--game-accent-text)' : 'var(--game-text)' }}>
                         <ChatIcon />
                       </span>
                       {(() => {
@@ -299,10 +329,24 @@ function App() {
                       chatOpen={showLobbyChat}
                       compact={isMobile || isTablet}
                     />
+                    <ChatPanel
+                      isOpen={showLobbyChat}
+                      onClose={() => setShowLobbyChat(false)}
+                      messages={lobbyGame.chatMessages ?? []}
+                      playerId={lobbyPlayerId}
+                      playerName={lobbyPlayerName}
+                      gameId={lobbyGame.id}
+                      isMobile={isMobile || isTablet}
+                      variant="popover"
+                      playerColors={lobbyGame.players.reduce((acc, player) => {
+                        acc[player.id] = player.color ? getPlayerColorFromString(player.color) : '#f5d98f';
+                        return acc;
+                      }, {} as Record<string, string>)}
+                    />
                   </div>
                 )}
 
-                <LanguageSelector buttonClassName="menu-pill menu-pill-fixed menu-pill-label shadow text-[13px]" compact />
+                <LanguageSelector buttonClassName="menu-pill menu-pill-fixed menu-pill-label shadow touch-manipulation text-[13px]" compact />
                   </div>
                 </div>
               </div>
@@ -318,22 +362,7 @@ function App() {
                   showChat={showLobbyChat}
                   onToggleChat={handleToggleLobbyChat}
                 />
-                {/* Chat Panel for lobby */}
-                {lobbyGame && lobbyPlayerId && (
-                  <ChatPanel
-                    isOpen={showLobbyChat}
-                    onClose={() => setShowLobbyChat(false)}
-                    messages={lobbyGame.chatMessages ?? []}
-                    playerId={lobbyPlayerId}
-                    playerName={lobbyPlayerName}
-                    gameId={lobbyGame.id}
-                    isMobile={isMobile || isTablet}
-                    playerColors={lobbyGame.players.reduce((acc, player) => {
-                      acc[player.id] = player.color ? getPlayerColorFromString(player.color) : '#f5d98f';
-                      return acc;
-                    }, {} as Record<string, string>)}
-                  />
-                )}
+                {/* Chat panel is anchored below the chat button */}
               </>
             ) : appState === 'game' ? (
               <GameTable

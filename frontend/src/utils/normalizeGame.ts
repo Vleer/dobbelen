@@ -1,4 +1,4 @@
-import { Game } from '../types/game';
+import { Game, GameMode } from '../types/game';
 
 /** Jackson serializes boolean `isFoo` fields as `foo` — map them back for the frontend. */
 type RawBooleanAliases = {
@@ -18,5 +18,15 @@ export function normalizeGame<T extends Partial<Game> & RawBooleanAliases>(raw: 
       typeof game.isWaitingForPlayers === 'boolean'
         ? game.isWaitingForPlayers
         : !!game.waitingForPlayers,
+    // Legacy games predate modes: they were Classic Dobbelen with 5 dice.
+    gameMode: (game.gameMode as GameMode) || 'CLASSIC',
+    startingDiceCount:
+      typeof game.startingDiceCount === 'number' && game.startingDiceCount >= 3 && game.startingDiceCount <= 6
+        ? game.startingDiceCount
+        : 5,
+    botGame: !!game.botGame,
+    botGameDelayMs:
+      typeof game.botGameDelayMs === 'number' ? game.botGameDelayMs : 1000,
+    spectators: game.spectators ?? [],
   };
 }

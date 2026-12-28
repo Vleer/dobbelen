@@ -1,10 +1,18 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useLayoutEffect, ReactNode } from 'react';
 
-export type ColorScheme = 'default' | 'dark' | 'white';
-export type FontSize = 'x-small' | 'small' | 'medium' | 'large' | 'x-large';
+export type ColorScheme = 'default' | 'dark' | 'black' | 'white';
+export type FontSize = 'x-small' | 'small' | 'medium' | 'large' | 'x-large' | 'xx-large' | 'xxx-large';
 
-const VALID_COLOR_SCHEMES: ColorScheme[] = ['default', 'dark', 'white'];
-const VALID_FONT_SIZES: FontSize[] = ['x-small', 'small', 'medium', 'large', 'x-large'];
+const VALID_COLOR_SCHEMES: ColorScheme[] = ['default', 'dark', 'black', 'white'];
+const THEME_CLASSES = ['theme-default', 'theme-dark', 'theme-black', 'theme-white'];
+
+function applyThemeClass(scheme: ColorScheme) {
+  if (typeof document === 'undefined') return;
+  const html = document.documentElement;
+  html.classList.remove(...THEME_CLASSES);
+  html.classList.add(`theme-${scheme}`);
+}
+const VALID_FONT_SIZES: FontSize[] = ['x-small', 'small', 'medium', 'large', 'x-large', 'xx-large', 'xxx-large'];
 
 function isColorScheme(value: string | null): value is ColorScheme {
   return VALID_COLOR_SCHEMES.includes(value as ColorScheme);
@@ -37,7 +45,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
 
   const [fontSize, setFontSizeState] = useState<FontSize>(() => {
     const saved = localStorage.getItem('fontSize');
-    return isFontSize(saved) ? saved : 'medium';
+    return isFontSize(saved) ? saved : 'x-large';
   });
 
   const [animationsEnabled, setAnimationsEnabledState] = useState<boolean>(() => {
@@ -45,28 +53,29 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
     return saved !== null ? saved === 'true' : true;
   });
 
-  // Apply color scheme class to <html>
-  useEffect(() => {
-    const html = document.documentElement;
-    html.classList.remove('theme-default', 'theme-dark', 'theme-white');
-    html.classList.add(`theme-${colorScheme}`);
+  // Apply color scheme class before paint/passive effects so Pixi resolves the new palette
+  useLayoutEffect(() => {
+    applyThemeClass(colorScheme);
     localStorage.setItem('colorScheme', colorScheme);
   }, [colorScheme]);
 
   // Apply font size class to <html>
   useEffect(() => {
     const html = document.documentElement;
-    html.classList.remove('scale-x-small', 'scale-small', 'scale-medium', 'scale-large', 'scale-x-large');
+    html.classList.remove('scale-x-small', 'scale-small', 'scale-medium', 'scale-large', 'scale-x-large', 'scale-xx-large', 'scale-xxx-large');
     html.classList.add(`scale-${fontSize}`);
     localStorage.setItem('fontSize', fontSize);
   }, [fontSize]);
 
-  // Persist animations enabled
-  useEffect(() => {
+  // Apply animations preference globally (CSS) and persist it
+  useLayoutEffect(() => {
+    document.documentElement.classList.toggle('animations-off', !animationsEnabled);
     localStorage.setItem('animationsEnabled', String(animationsEnabled));
   }, [animationsEnabled]);
 
   const setColorScheme = (scheme: ColorScheme) => {
+    // Update the DOM class immediately so the following render reads the new CSS vars.
+    applyThemeClass(scheme);
     setColorSchemeState(scheme);
   };
 
@@ -75,6 +84,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
   };
 
   const setAnimationsEnabled = (enabled: boolean) => {
+    document.documentElement.classList.toggle('animations-off', !enabled);
     setAnimationsEnabledState(enabled);
   };
 

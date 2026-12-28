@@ -1,130 +1,139 @@
 import React from "react";
+import { playHoverPop } from "../utils/hoverPop";
 
 interface DiceSVGProps {
   value: number;
   size?: 'xs' | 'sm' | 'md' | 'lg';
+  /** Set false when a wrapping element handles the hover pop itself. */
+  popOnHover?: boolean;
 }
 
-const DiceSVG: React.FC<DiceSVGProps> = ({ value, size = 'md' }) => {
-  // Generate unique ID for this dice instance to avoid conflicts
-  const uniqueId = React.useMemo(() => Math.random().toString(36).substr(2, 9), []);
+/** Matches the in-game Pixi DiceView: warm ivory body, soft bevel, dark pips. */
+const PIP_LAYOUT: Record<number, [number, number][]> = {
+  1: [[50, 50]],
+  2: [
+    [26, 26],
+    [74, 74],
+  ],
+  3: [
+    [26, 26],
+    [50, 50],
+    [74, 74],
+  ],
+  4: [
+    [26, 26],
+    [74, 26],
+    [26, 74],
+    [74, 74],
+  ],
+  5: [
+    [26, 26],
+    [74, 26],
+    [50, 50],
+    [26, 74],
+    [74, 74],
+  ],
+  6: [
+    [26, 26],
+    [74, 26],
+    [26, 50],
+    [74, 50],
+    [26, 74],
+    [74, 74],
+  ],
+};
+
+const DiceSVG: React.FC<DiceSVGProps> = ({ value, size = 'md', popOnHover = true }) => {
   const getSize = () => {
     switch (size) {
       case 'xs':
-        return 24; // Extra small for opponent containers
+        return 24;
       case 'sm':
-        return 32; // Match w-8 h-8 (32px)
+        return 32;
       case 'lg':
-        return 48; // Match w-12 h-12 (48px)
-      default: // 'md'
-        return 40; // Slightly larger than sm for better visibility
+        return 48;
+      default:
+        return 40;
     }
   };
 
   const sizePx = getSize();
-  const dotSize = sizePx * 0.12; // Smaller dots for better proportion
-  const padding = sizePx * 0.08; // Reduced padding for bigger white area
-
-  const renderDots = () => {
-    const dots = [];
-    const center = sizePx / 2;
-    const offset = sizePx * 0.25;
-
-    switch (value) {
-      case 1:
-        dots.push({ x: center, y: center });
-        break;
-      case 2:
-        dots.push({ x: center - offset, y: center - offset });
-        dots.push({ x: center + offset, y: center + offset });
-        break;
-      case 3:
-        dots.push({ x: center - offset, y: center - offset });
-        dots.push({ x: center, y: center });
-        dots.push({ x: center + offset, y: center + offset });
-        break;
-      case 4:
-        dots.push({ x: center - offset, y: center - offset });
-        dots.push({ x: center + offset, y: center - offset });
-        dots.push({ x: center - offset, y: center + offset });
-        dots.push({ x: center + offset, y: center + offset });
-        break;
-      case 5:
-        dots.push({ x: center - offset, y: center - offset });
-        dots.push({ x: center + offset, y: center - offset });
-        dots.push({ x: center, y: center });
-        dots.push({ x: center - offset, y: center + offset });
-        dots.push({ x: center + offset, y: center + offset });
-        break;
-      case 6:
-        dots.push({ x: center - offset, y: center - offset });
-        dots.push({ x: center + offset, y: center - offset });
-        dots.push({ x: center - offset, y: center });
-        dots.push({ x: center + offset, y: center });
-        dots.push({ x: center - offset, y: center + offset });
-        dots.push({ x: center + offset, y: center + offset });
-        break;
-    }
-
-    return dots.map((dot, index) => (
-      <circle
-        key={index}
-        cx={dot.x}
-        cy={dot.y}
-        r={dotSize}
-        fill="#1f2937"
-        className="drop-shadow-sm"
-      />
-    ));
-  };
+  const pips = PIP_LAYOUT[value] || PIP_LAYOUT[1];
+  const pipRadius = value === 1 ? 13 : 10.5;
 
   return (
     <svg
       width={sizePx}
       height={sizePx}
-      viewBox={`0 0 ${sizePx} ${sizePx}`}
-      className="drop-shadow-md"
+      viewBox="0 0 100 100"
+      aria-hidden
+      className={popOnHover ? 'dice-hover-pop' : undefined}
+      onMouseEnter={
+        popOnHover
+          ? (e) => playHoverPop(e.currentTarget, { juicy: true, soundOnly: true })
+          : undefined
+      }
+      style={{ display: 'block', flexShrink: 0 }}
     >
-      {/* Dice background with gradient */}
-      <defs>
-        <linearGradient id={`diceGradient-${uniqueId}`} x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#ffffff" />
-          <stop offset="100%" stopColor="#f3f4f6" />
-        </linearGradient>
-        <filter id={`shadow-${uniqueId}`}>
-          <feDropShadow dx="1" dy="1" stdDeviation="1" floodColor="#000000" floodOpacity="0.2"/>
-        </filter>
-      </defs>
-      
-      {/* Main dice body */}
+      {/* Soft drop shadow */}
+      <rect x="6.5" y="8" width="91" height="91" rx="21" fill="#000000" opacity="0.24" />
+      {/* Ivory body */}
+      <rect x="4" y="4" width="92" height="92" rx="21" fill="#f6edda" />
+      {/* Top highlight and bottom shade */}
+      <rect x="6" y="6" width="88" height="46" rx="20" fill="#fffbf0" opacity="0.9" />
+      <rect x="6" y="52" width="88" height="40" rx="19" fill="#dfceaa" opacity="0.5" />
+      {/* Inner white edge + outer border */}
       <rect
-        x={padding}
-        y={padding}
-        width={sizePx - padding * 2}
-        height={sizePx - padding * 2}
-        rx={sizePx * 0.12}
-        ry={sizePx * 0.12}
-        fill={`url(#diceGradient-${uniqueId})`}
-        stroke="#d1d5db"
-        strokeWidth="1"
-        filter={`url(#shadow-${uniqueId})`}
-      />
-      
-      {/* Inner shadow for depth */}
-      <rect
-        x={padding + 1}
-        y={padding + 1}
-        width={sizePx - padding * 2 - 2}
-        height={sizePx - padding * 2 - 2}
-        rx={sizePx * 0.1}
-        ry={sizePx * 0.1}
+        x="9"
+        y="9"
+        width="82"
+        height="82"
+        rx="17"
         fill="none"
-        stroke="#e5e7eb"
-        strokeWidth="0.5"
+        stroke="#ffffff"
+        strokeWidth="1.2"
+        opacity="0.55"
       />
-      
-      {/* Dots */}
-      {renderDots()}
+      <rect
+        x="4"
+        y="4"
+        width="92"
+        height="92"
+        rx="21"
+        fill="none"
+        stroke="#c9b688"
+        strokeWidth="2.5"
+      />
+      {/* Top gloss */}
+      <rect x="12" y="10" width="76" height="30" rx="14" fill="#ffffff" opacity="0.3" />
+      {/* Pips */}
+      {pips.map(([x, y], index) => (
+        <g key={index}>
+          <circle
+            cx={x + 0.8}
+            cy={y + 1.2}
+            r={pipRadius}
+            fill="#000000"
+            style={{ fill: '#000000' }}
+            opacity="0.22"
+          />
+          <circle
+            cx={x}
+            cy={y}
+            r={pipRadius}
+            fill="#0a0a0a"
+            style={{ fill: '#0a0a0a' }}
+          />
+          <circle
+            cx={x - pipRadius * 0.3}
+            cy={y - pipRadius * 0.34}
+            r={pipRadius * 0.28}
+            fill="#ffffff"
+            style={{ fill: '#ffffff' }}
+            opacity="0.18"
+          />
+        </g>
+      ))}
     </svg>
   );
 };

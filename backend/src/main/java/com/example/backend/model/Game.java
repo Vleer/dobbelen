@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicLong;
 
 public class Game {
 
@@ -23,8 +24,8 @@ public class Game {
     // Start a new round, resetting state but keeping win tokens
     public void startNewRound() {
         for (Player player : players) {
-            player.reset();
-            player.rollDice();
+            player.resetForRound(startingDiceCount);
+            player.rollDice(startingDiceCount);
         }
         eliminatedPlayers.clear();
         if (dealerIndex < players.size()) {
@@ -82,8 +83,47 @@ public class Game {
         }
     }
 
+    /**
+     * Apply a lost hand to {@code loserId} according to the game mode.
+     * Classic: the loser is eliminated from the round. Dice-loss modes
+     * (Liar's Dice / Mixed): the loser drops one die and only leaves play
+     * when that was their last die.
+     *
+     * @return true when the loser is now eliminated (out of the round/game)
+     */
+    public boolean applyHandLoss(String loserId) {
+        Player loser = players.stream()
+                .filter(p -> p.getId().equals(loserId))
+                .findFirst()
+                .orElse(null);
+        if (loser == null) {
+            return false;
+        }
+        if (gameMode != null && gameMode.losesDice()) {
+            boolean out = loser.loseOneDie();
+            if (out && !eliminatedPlayers.contains(loserId)) {
+                eliminatedPlayers.add(loserId);
+            }
+            return out;
+        }
+        eliminatePlayer(loserId);
+        return true;
+    }
+
+    /** End a Liar's Dice game (single game, no tokens) with {@code winnerId} as winner. */
+    public void finishStandaloneGame(String winnerId) {
+        this.winner = winnerId;
+        this.gameWinner = winnerId;
+        this.state = GameState.GAME_ENDED;
+    }
+
     // Add win token to round winner and check for game winner
     public boolean addRoundWinner(String winnerId) {
+        // Liar's Dice has no tokens or rounds: the survivor simply wins the game.
+        if (gameMode == GameMode.LIARS_DICE) {
+            finishStandaloneGame(winnerId);
+            return true;
+        }
         Player winnerPlayer = players.stream()
             .filter(p -> p.getId().equals(winnerId))
             .findFirst()
@@ -121,6 +161,19 @@ public class Game {
     private boolean isMultiplayer;
     private boolean isPrivate;
     private int maxPlayers;
+    /** How this game is played; legacy games default to {@link GameMode#CLASSIC}. */
+    private GameMode gameMode = GameMode.CLASSIC;
+    /** Dice each player starts with (3–6, default {@link GameRules#DEFAULT_DICE_PER_PLAYER}). */
+    private int startingDiceCount = GameRules.DEFAULT_DICE_PER_PLAYER;
+    /**
+     * Bot game: at start, every human player is moved to {@link #spectators}
+     * and only bots play, so everyone can watch. Off by default.
+     */
+    private boolean botGame;
+    /** Extra pause after each bot move in a bot game (ms, clamped 0–10000). */
+    private int botGameDelayMs = 1000;
+    /** Former human players watching a bot game; not seated, cannot act. */
+    private List<Player> spectators = new ArrayList<>();
     private boolean isWaitingForPlayers;
     private boolean showAllDice;
     private boolean canContinue;
@@ -149,6 +202,13 @@ public class Game {
     private Long lastHostLobbyPresenceAt;
     /** Chat messages sent by players in this game/lobby */
     private List<ChatMessage> chatMessages;
+
+    /** Monotonic snapshot revision used by clients to discard out-of-order updates. */
+    private final AtomicLong revisionCounter = new AtomicLong(0);
+
+    public long nextRevision() {
+        return revisionCounter.incrementAndGet();
+    }
 
     public Game() {
         this.id = generateShortGameId();
@@ -185,9 +245,11 @@ public class Game {
         for (Player player : players) {
             player.setWinTokens(0);
             player.setEliminated(false);
+            player.setDiceCount(startingDiceCount);
             player.getDice().clear();
         }
         eliminatedPlayers.clear();
+        spectators = new ArrayList<>();
         currentBid = null;
         previousBid = null;
         winner = null;
@@ -290,7 +352,98 @@ public class Game {
                 .toList();
     }
 
+    public GameMode getGameMode() {
+        return gameMode != null ? gameMode : GameMode.CLASSIC;
+    }
+
+    public void setGameMode(GameMode gameMode) {
+        this.gameMode = gameMode != null ? gameMode : GameMode.CLASSIC;
+    }
+
+    public int getStartingDiceCount() {
+        return startingDiceCount > 0 ? startingDiceCount : GameRules.DEFAULT_DICE_PER_PLAYER;
+    }
+
+    public void setStartingDiceCount(int startingDiceCount) {
+        this.startingDiceCount = GameRules.normalizeDicePerPlayer(startingDiceCount);
+    }
+
+    public boolean isBotGame() { return botGame; }
+    public void setBotGame(boolean botGame) { this.botGame = botGame; }
+
+    public int getBotGameDelayMs() { return botGameDelayMs; }
+    public void setBotGameDelayMs(int botGameDelayMs) {
+        this.botGameDelayMs = Math.max(0, Math.min(10_000, botGameDelayMs));
+    }
+
+    public List<Player> getSpectators() {
+        if (spectators == null) {
+            spectators = new ArrayList<>();
+        }
+        return spectators;
+    }
+
+    public void setSpectators(List<Player> spectators) {
+        this.spectators = spectators != null ? spectators : new ArrayList<>();
+    }
+
+    public boolean isSpectator(String playerId) {
+        return playerId != null && getSpectators().stream().anyMatch(p -> p.getId().equals(playerId));
+    }
+
+    public Player getSpectator(String playerId) {
+        return getSpectators().stream()
+                .filter(p -> p.getId().equals(playerId))
+                .findFirst()
+                .orElse(null);
+    }
+
+    /**
+     * Bot-game start: every human leaves the seats and spectates instead.
+     * Their dice are cleared — spectators never see a hand but their own
+     * (there is none), and broadcasts hide bot dice until reveals anyway.
+     */
+    public void moveHumanPlayersToSpectators() {
+        List<Player> humans = players.stream().filter(p -> !p.isAI()).toList();
+        for (Player human : humans) {
+            moveToSpectators(human, true);
+        }
+    }
+
+    /** Move one seated player to the spectators (clears their hand). */
+    public void moveToSpectators(Player player, boolean imposedByHost) {
+        player.setDiceCount(0);
+        player.getDice().clear();
+        player.setEliminated(false);
+        player.setHostImposedSpectator(imposedByHost);
+        players.remove(player);
+        if (getSpectators().stream().noneMatch(p -> p.getId().equals(player.getId()))) {
+            getSpectators().add(player);
+        }
+    }
+
+    /** Seat a spectator back as a player (order: appended at the end). */
+    public void seatSpectator(Player player) {
+        player.setHostImposedSpectator(false);
+        player.setDiceCount(startingDiceCount);
+        getSpectators().remove(player);
+        if (players.stream().noneMatch(p -> p.getId().equals(player.getId()))) {
+            players.add(player);
+        }
+    }
+
+    /** Total dice held by players still in play (their current pools, not starting counts). */
+    public int totalActiveDiceCount() {
+        return players.stream()
+                .filter(p -> !eliminatedPlayers.contains(p.getId()) && !p.isEliminated())
+                .mapToInt(Player::getDiceCount)
+                .sum();
+    }
+
     public boolean hasGameWinner() {
+        if (getGameMode() == GameMode.LIARS_DICE) {
+            return gameWinner != null;
+        }
         return GameRules.findGameWinner(players) != null;
     }
 

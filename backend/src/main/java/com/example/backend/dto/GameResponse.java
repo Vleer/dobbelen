@@ -25,6 +25,12 @@ public class GameResponse {
     @JsonProperty("isPrivate")
     private boolean isPrivate;
     private int maxPlayers;
+    /** "CLASSIC", "LIARS_DICE" or "MIXED". */
+    private String gameMode;
+    private int startingDiceCount;
+    private boolean botGame;
+    private int botGameDelayMs;
+    private List<PlayerInfo> spectators;
     @JsonProperty("isWaitingForPlayers")
     private boolean isWaitingForPlayers;
     private boolean showAllDice;
@@ -41,6 +47,8 @@ public class GameResponse {
     private Long countdownEndTime;
     private List<String> playersContinued;
     private List<ChatMessageInfo> chatMessages;
+    /** Increases for every serialized snapshot so clients can ignore stale updates. */
+    private long revision;
 
     /**
      * The caller's own session token. Only ever populated on the response to a join/create call,
@@ -94,6 +102,11 @@ public class GameResponse {
         this.isMultiplayer = game.isMultiplayer();
         this.isPrivate = game.isPrivate();
         this.maxPlayers = game.getMaxPlayers();
+        this.gameMode = game.getGameMode().name();
+        this.startingDiceCount = game.getStartingDiceCount();
+        this.botGame = game.isBotGame();
+        this.botGameDelayMs = game.getBotGameDelayMs();
+        this.spectators = game.getSpectators().stream().map(PlayerInfo::new).toList();
         this.isWaitingForPlayers = game.isWaitingForPlayers();
         this.showAllDice = game.isShowAllDice();
         this.previousRoundPlayers = game.getPreviousRoundPlayers().stream()
@@ -117,6 +130,7 @@ public class GameResponse {
         this.chatMessages = game.getChatMessages() != null
             ? game.getChatMessages().stream().map(ChatMessageInfo::new).toList()
             : new ArrayList<>();
+        this.revision = game.nextRevision();
     }
 
     /**
@@ -208,6 +222,21 @@ public class GameResponse {
     public void setMaxPlayers(int maxPlayers) {
         this.maxPlayers = maxPlayers;
     }
+
+    public String getGameMode() { return gameMode; }
+    public void setGameMode(String gameMode) { this.gameMode = gameMode; }
+
+    public int getStartingDiceCount() { return startingDiceCount; }
+    public void setStartingDiceCount(int startingDiceCount) { this.startingDiceCount = startingDiceCount; }
+
+    public boolean isBotGame() { return botGame; }
+    public void setBotGame(boolean botGame) { this.botGame = botGame; }
+
+    public int getBotGameDelayMs() { return botGameDelayMs; }
+    public void setBotGameDelayMs(int botGameDelayMs) { this.botGameDelayMs = botGameDelayMs; }
+
+    public List<PlayerInfo> getSpectators() { return spectators; }
+    public void setSpectators(List<PlayerInfo> spectators) { this.spectators = spectators; }
 
     public boolean isWaitingForPlayers() {
         return isWaitingForPlayers;
@@ -372,15 +401,20 @@ public class GameResponse {
     private List<Integer> dice;
     private int winTokens;
     private String color;
+    /** Spectators only: the host put this person here, so they cannot re-seat themselves. */
+    private boolean imposedByHost;
 
         public PlayerInfo(Player player) {
             this.id = player.getId();
             this.name = player.getName();
-            this.diceCount = player.getDice().size();
+            // Authoritative pool size (dice-loss modes shrink it while the
+            // revealed dice list still shows the hand that was just played).
+            this.diceCount = player.getDiceCount();
             this.isEliminated = player.isEliminated();
             this.dice = new ArrayList<>(player.getDice());
             this.winTokens = player.getWinTokens();
             this.color = player.getColor();
+            this.imposedByHost = player.isHostImposedSpectator();
         }
 
         // Getters and Setters
@@ -392,6 +426,9 @@ public class GameResponse {
 
     public String getColor() { return color; }
     public void setColor(String color) { this.color = color; }
+
+    public boolean isImposedByHost() { return imposedByHost; }
+    public void setImposedByHost(boolean imposedByHost) { this.imposedByHost = imposedByHost; }
 
         public int getDiceCount() { return diceCount; }
         public void setDiceCount(int diceCount) { this.diceCount = diceCount; }
@@ -441,5 +478,13 @@ public class GameResponse {
 
         public String getType() { return type; }
         public void setType(String type) { this.type = type; }
+    }
+
+    public long getRevision() {
+        return revision;
+    }
+
+    public void setRevision(long revision) {
+        this.revision = revision;
     }
 }

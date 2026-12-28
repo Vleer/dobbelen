@@ -1,3 +1,6 @@
+/** CLASSIC = Dobbelen token race · LIARS_DICE = lose-a-die single game · MIXED = token race with dice loss. */
+export type GameMode = 'CLASSIC' | 'LIARS_DICE' | 'MIXED';
+
 export interface Player {
   id: string;
   name: string;
@@ -6,6 +9,8 @@ export interface Player {
   dice: number[];
   winTokens: number;
   color: string;
+  /** Spectators only: host put them here, they cannot re-seat themselves. */
+  imposedByHost?: boolean;
 }
 
 export interface Bid {
@@ -40,6 +45,11 @@ export interface Game {
   isMultiplayer: boolean;
   isPrivate?: boolean;
   maxPlayers: number;
+  gameMode?: GameMode;
+  startingDiceCount?: number;
+  botGame?: boolean;
+  botGameDelayMs?: number;
+  spectators?: Player[];
   isWaitingForPlayers: boolean;
   showAllDice: boolean;
   canContinue: boolean;
@@ -55,10 +65,14 @@ export interface Game {
   countdownEndTime?: number | null;
   playersContinued?: string[];
   chatMessages?: ChatMessage[];
+  /** Monotonic server snapshot revision, used to discard out-of-order updates. */
+  revision?: number;
 }
 
 export interface CreateGameRequest {
   playerNames: string[];
+  gameMode?: GameMode;
+  startingDiceCount?: number;
 }
 
 export interface JoinGameRequest {
@@ -102,6 +116,11 @@ export interface GameResponse {
   isMultiplayer: boolean;
   isPrivate?: boolean;
   maxPlayers: number;
+  gameMode?: GameMode;
+  startingDiceCount?: number;
+  botGame?: boolean;
+  botGameDelayMs?: number;
+  spectators?: Player[];
   isWaitingForPlayers: boolean;
   showAllDice: boolean;
   canContinue: boolean;
@@ -115,6 +134,7 @@ export interface GameResponse {
   lastActionType?: string; // 'DOUBT' | 'SPOT_ON' | 'RAISE'
   currentHandBidHistory?: Bid[];
   chatMessages?: ChatMessage[];
+  revision?: number;
   /**
    * Per-player session token, returned only by the join endpoint. Absent on broadcasts and on
    * every other response - it must never be shared with other players.

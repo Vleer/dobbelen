@@ -1,11 +1,12 @@
 import axiosInstance from "./axios";
 import { setPlayerToken } from "../config/playerToken";
-import { 
-  CreateGameRequest, 
-  BidRequest, 
-  ActionRequest, 
+import {
+  CreateGameRequest,
+  BidRequest,
+  ActionRequest,
   ActionResponse,
-  GameResponse
+  GameResponse,
+  GameMode
 } from "../types/game";
 import { normalizeGame } from "../utils/normalizeGame";
 
@@ -71,9 +72,58 @@ export const gameApi = {
     return response.data.map((g) => normalizeGame(g));
   },
 
-  createMultiplayerGame: async (isPrivate: boolean = false): Promise<GameResponse> => {
+  createMultiplayerGame: async (
+    isPrivate: boolean = false,
+    gameMode?: GameMode,
+    startingDiceCount?: number
+  ): Promise<GameResponse> => {
+    const params = new URLSearchParams({ private: String(isPrivate) });
+    if (gameMode) params.set("gameMode", gameMode);
+    if (typeof startingDiceCount === "number") params.set("startingDiceCount", String(startingDiceCount));
     const response = await axiosInstance.post<GameResponse>(
-      `/api/games/multiplayer/create?private=${isPrivate}`
+      `/api/games/multiplayer/create?${params.toString()}`
+    );
+    return normalizeGame(response.data);
+  },
+
+  /** Host-only bot-game toggle + after-move delay, while waiting for players. */
+  updateBotGameSettings: async (
+    gameId: string,
+    playerId: string,
+    botGame: boolean,
+    botGameDelayMs: number
+  ): Promise<GameResponse> => {
+    const response = await axiosInstance.post<GameResponse>(
+      `/api/games/multiplayer/${gameId}/settings`,
+      { playerId, botGame, botGameDelayMs }
+    );
+    return normalizeGame(response.data);
+  },
+
+  /** Host-only lobby settings: game mode + starting dice, while waiting for players. */
+  updateGameSettings: async (
+    gameId: string,
+    playerId: string,
+    gameMode: GameMode,
+    startingDiceCount: number
+  ): Promise<GameResponse> => {
+    const response = await axiosInstance.post<GameResponse>(
+      `/api/games/multiplayer/${gameId}/settings`,
+      { playerId, gameMode, startingDiceCount }
+    );
+    return normalizeGame(response.data);
+  },
+
+  /** Move a lobby player to the spectators (host may also move others), or back to a seat. */
+  setSpectator: async (
+    gameId: string,
+    playerId: string,
+    targetPlayerId: string,
+    spectator: boolean
+  ): Promise<GameResponse> => {
+    const response = await axiosInstance.post<GameResponse>(
+      `/api/games/multiplayer/${gameId}/spectators`,
+      { playerId, targetPlayerId, spectator }
     );
     return normalizeGame(response.data);
   },
@@ -173,6 +223,18 @@ export const gameApi = {
 
   playerContinue: async (gameId: string, playerId: string): Promise<import('../types/game').Game> => {
     const response = await axiosInstance.post<import('../types/game').Game>(`/api/games/multiplayer/${gameId}/player-continue`, { playerId });
+    return normalizeGame(response.data);
+  },
+
+  /** Restart an ended bot game with identical settings/players/spectators. */
+  restartEndedGame: async (gameId: string, playerId: string): Promise<GameResponse> => {
+    const response = await axiosInstance.post<GameResponse>(`/api/games/multiplayer/${gameId}/restart`, { playerId });
+    return normalizeGame(response.data);
+  },
+
+  /** Return an ended game to its lobby with settings preserved (spectators reseated). */
+  returnEndedGameToLobby: async (gameId: string, playerId: string): Promise<GameResponse> => {
+    const response = await axiosInstance.post<GameResponse>(`/api/games/multiplayer/${gameId}/change-settings`, { playerId });
     return normalizeGame(response.data);
   },
 

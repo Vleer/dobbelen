@@ -26,7 +26,14 @@ public final class BinomialProbability {
     private BinomialProbability() {
     }
 
+    /** Classic probability per die (no wild ones). */
+    public static final double DEFAULT_P = 1.0 / 6.0;
+
     public static double probabilityAtLeast(int targetQty, int myCount, int unknownDice) {
+        return probabilityAtLeast(targetQty, myCount, unknownDice, DEFAULT_P);
+    }
+
+    public static double probabilityAtLeast(int targetQty, int myCount, int unknownDice, double p) {
         int needed = targetQty - myCount;
         if (needed <= 0) {
             return 1.0;
@@ -34,19 +41,33 @@ public final class BinomialProbability {
         if (needed > unknownDice) {
             return 0.0;
         }
-        return cachedAtLeast(unknownDice, needed);
+        if (p == DEFAULT_P) {
+            return cachedAtLeast(unknownDice, needed);
+        }
+        return binomialAtLeast(unknownDice, needed, p);
     }
 
     public static double probabilityExact(int targetQty, int myCount, int unknownDice) {
+        return probabilityExact(targetQty, myCount, unknownDice, DEFAULT_P);
+    }
+
+    public static double probabilityExact(int targetQty, int myCount, int unknownDice, double p) {
         int needed = targetQty - myCount;
         if (needed < 0 || needed > unknownDice) {
             return 0.0;
         }
-        return cachedExact(unknownDice, needed);
+        if (p == DEFAULT_P) {
+            return cachedExact(unknownDice, needed);
+        }
+        return binomialExact(unknownDice, needed, p);
     }
 
     public static double probabilityAtLeastUnconditional(int targetQty, int totalDice) {
         return probabilityAtLeast(targetQty, 0, totalDice);
+    }
+
+    public static double probabilityAtLeastUnconditional(int targetQty, int totalDice, double p) {
+        return probabilityAtLeast(targetQty, 0, totalDice, p);
     }
 
     private static double cachedAtLeast(int n, int k) {

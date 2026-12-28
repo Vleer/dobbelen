@@ -71,6 +71,22 @@ public class AdaptiveDecisionEngine {
             String primaryOpponentId,
             boolean losing,
             boolean winning) {
+        return decide(currentBid, myDice, activeCount, totalDice, primaryOpponentId, losing, winning, false);
+    }
+
+    /**
+     * @param wildOnes Liar's Dice: ones count towards any non-one bid, so each
+     *                 unknown die hits a non-one face with probability 2/6.
+     */
+    public Decision decide(
+            Bid currentBid,
+            List<Integer> myDice,
+            int activeCount,
+            int totalDice,
+            String primaryOpponentId,
+            boolean losing,
+            boolean winning,
+            boolean wildOnes) {
 
         String stage = stageKey(activeCount);
         OpponentProfile profile = primaryOpponentId != null ? profiler.get(primaryOpponentId) : null;
@@ -88,20 +104,21 @@ public class AdaptiveDecisionEngine {
 
         if (currentBid == null) {
             Decision first = makeFirstBid(myDice, totalDice, strategy, cluster.name(), 0.2,
-                    thresholdAdapter.targetBluffRate(profile, stage, counter));
+                    thresholdAdapter.targetBluffRate(profile, stage, counter), wildOnes);
             patternBreaker.record(first.action());
             return first;
         }
 
         int bidQty = currentBid.getQuantity();
         int bidFace = currentBid.getFaceValue();
-        int myCount = countFace(myDice, bidFace);
+        int myCount = countFace(myDice, bidFace, wildOnes);
 
         // Hard rule: never doubt if we already hold the bid, or only need 1 more from others
         boolean mustNotDoubt = bidQty <= myCount + 1;
 
-        double pAtLeast = BinomialProbability.probabilityAtLeast(bidQty, myCount, unknownDice);
-        double pExact = BinomialProbability.probabilityExact(bidQty, myCount, unknownDice);
+        double pBidFace = pForFace(bidFace, wildOnes);
+        double pAtLeast = BinomialProbability.probabilityAtLeast(bidQty, myCount, unknownDice, pBidFace);
+        double pExact = BinomialProbability.probabilityExact(bidQty, myCount, unknownDice, pBidFace);
         double implausibility = 1.0 - pAtLeast;
 
         double baseDoubt = baseDoubtThreshold(activeCount);
@@ -124,7 +141,7 @@ public class AdaptiveDecisionEngine {
         double predictedDoubt = predicted.getOrDefault("DOUBT", 0.33);
 
         List<ScoredBid> raises = scoreValidRaises(currentBid, myDice, totalDice, unknownDice,
-                bluffRate, activeCount, strategy);
+                bluffRate, activeCount, strategy, wildOnes);
 
         Decision statistical = statisticalDecision(
                 pAtLeast, pExact, implausibility, doubtThreshold, spotOnThreshold,
@@ -133,7 +150,7 @@ public class AdaptiveDecisionEngine {
 
         Decision adapted = applyStrategy(statistical, strategy, profile, currentBid, myDice,
                 pAtLeast, raises, predictedDoubt, cluster.name(),
-                doubtThreshold, bluffRate, mustNotDoubt);
+                doubtThreshold, bluffRate, mustNotDoubt, wildOnes);
 
         boolean canRaise = !raises.isEmpty() && (mustNotDoubt || pAtLeast > 0.12);
         boolean canDoubt = !mustNotDoubt;
@@ -141,7 +158,7 @@ public class AdaptiveDecisionEngine {
                 !mustNotDoubt && pExact >= spotOnThreshold * 0.85 && pAtLeast < 0.5);
         if (broken != null) {
             if ("bid".equals(broken) && canRaise) {
-                ScoredBid best = pickRaiseForStrategy(raises, strategy, myDice, currentBid);
+                ScoredBid best = pickRaiseForStrategy(raises, strategy, myDice, currentBid, wildOnes);
                 adapted = Decision.bid(best.quantity(), best.faceValue(), strategy.name() + "+break",
                         cluster.name(), doubtThreshold, bluffRate);
             } else if ("doubt".equals(broken) && canDoubt) {
@@ -155,7 +172,7 @@ public class AdaptiveDecisionEngine {
 
         if ("bid".equals(adapted.action()) && !raises.isEmpty()) {
             adapted = applyMixedRaise(adapted, raises, myDice, bluffRate, strategy, cluster.name(),
-                    doubtThreshold);
+                    doubtThreshold, wildOnes);
         }
 
         adapted = enforceNeverDoubt(adapted, raises, mustNotDoubt, pExact, spotOnThreshold,
@@ -175,8 +192,8 @@ public class AdaptiveDecisionEngine {
     }
 
     private Decision applyMixedRaise(Decision adapted, List<ScoredBid> raises, List<Integer> myDice,
-            double bluffRate, StrategyType strategy, String cluster, double doubtThreshold) {
-        int[] counts = faceCounts(myDice);
+            double bluffRate, StrategyType strategy, String cluster, double doubtThreshold, boolean wildOnes) {
+        int[] counts = effectiveCounts(myDice, wildOnes);
 
         ScoredBid truthful = raises.stream()
                 .filter(r -> !r.isBluff())
@@ -252,7 +269,8 @@ public class AdaptiveDecisionEngine {
             String cluster,
             double doubtThreshold,
             double bluffRate,
-            boolean mustNotDoubt) {
+            boolean mustNotDoubt,
+            boolean wildOnes) {
 
         return switch (strategy) {
             case DOUBT_FOCUSED -> {
@@ -297,7 +315,7 @@ public class AdaptiveDecisionEngine {
             }
             case AGGRESSIVE_BLUFF -> {
                 if (!raises.isEmpty() && ("bid".equals(base.action()) || mustNotDoubt)) {
-                    ScoredBid trap = pickTrapBluff(raises, myDice).orElse(null);
+                    ScoredBid trap = pickTrapBluff(raises, myDice, wildOnes).orElse(null);
                     if (trap != null && ThreadLocalRandom.current().nextDouble() < 0.55) {
                         yield Decision.bid(trap.quantity(), trap.faceValue(), strategy.name(),
                                 cluster, doubtThreshold, bluffRate);
@@ -320,7 +338,7 @@ public class AdaptiveDecisionEngine {
             }
             case TRAP_BLUFF -> {
                 if (!raises.isEmpty()) {
-                    ScoredBid trap = pickTrapBluff(raises, myDice).orElse(null);
+                    ScoredBid trap = pickTrapBluff(raises, myDice, wildOnes).orElse(null);
                     if (trap != null && (mustNotDoubt || "bid".equals(base.action())
                             || ThreadLocalRandom.current().nextDouble() < 0.65)) {
                         yield Decision.bid(trap.quantity(), trap.faceValue(), strategy.name(),
@@ -336,7 +354,7 @@ public class AdaptiveDecisionEngine {
             case VALUE_SQUEEZE -> {
                 if (!raises.isEmpty() && ("bid".equals(base.action()) || mustNotDoubt
                         || ("doubt".equals(base.action()) && pAtLeast > 0.2))) {
-                    ScoredBid squeeze = pickValueSqueeze(raises, myDice, currentBid);
+                    ScoredBid squeeze = pickValueSqueeze(raises, myDice, currentBid, wildOnes);
                     if (squeeze != null) {
                         yield Decision.bid(squeeze.quantity(), squeeze.faceValue(), strategy.name(),
                                 cluster, doubtThreshold, bluffRate);
@@ -346,7 +364,7 @@ public class AdaptiveDecisionEngine {
             }
             case FACE_SWITCH -> {
                 if (!raises.isEmpty() && ("bid".equals(base.action()) || mustNotDoubt)) {
-                    ScoredBid switched = pickFaceSwitch(raises, currentBid, myDice);
+                    ScoredBid switched = pickFaceSwitch(raises, currentBid, myDice, wildOnes);
                     if (switched != null) {
                         yield Decision.bid(switched.quantity(), switched.faceValue(), strategy.name(),
                                 cluster, doubtThreshold, bluffRate);
@@ -397,7 +415,7 @@ public class AdaptiveDecisionEngine {
             boolean mustNotDoubt) {
         if (patternRecognizer.opponentRarelyDoubts(profile) && !raises.isEmpty()
                 && ("bid".equals(base.action()) || mustNotDoubt)) {
-            ScoredBid trap = pickTrapBluff(raises, null)
+            ScoredBid trap = pickTrapBluff(raises, null, false)
                     .orElse(raises.get(Math.min(1, raises.size() - 1)));
             return Decision.bid(trap.quantity(), trap.faceValue(), strategy, cluster,
                     doubtThreshold, bluffRate);
@@ -418,8 +436,8 @@ public class AdaptiveDecisionEngine {
         return base;
     }
 
-    private static Optional<ScoredBid> pickTrapBluff(List<ScoredBid> raises, List<Integer> myDice) {
-        int[] counts = myDice != null ? faceCounts(myDice) : null;
+    private static Optional<ScoredBid> pickTrapBluff(List<ScoredBid> raises, List<Integer> myDice, boolean wildOnes) {
+        int[] counts = myDice != null ? effectiveCounts(myDice, wildOnes) : null;
         return raises.stream()
                 .filter(r -> {
                     if (counts != null) {
@@ -432,8 +450,8 @@ public class AdaptiveDecisionEngine {
     }
 
     private static ScoredBid pickValueSqueeze(List<ScoredBid> raises, List<Integer> myDice,
-            Bid currentBid) {
-        int[] counts = faceCounts(myDice);
+            Bid currentBid, boolean wildOnes) {
+        int[] counts = effectiveCounts(myDice, wildOnes);
         int bestFace = 1;
         int bestCount = 0;
         for (int f = 1; f <= 6; f++) {
@@ -451,8 +469,8 @@ public class AdaptiveDecisionEngine {
     }
 
     private static ScoredBid pickFaceSwitch(List<ScoredBid> raises, Bid currentBid,
-            List<Integer> myDice) {
-        int[] counts = faceCounts(myDice);
+            List<Integer> myDice, boolean wildOnes) {
+        int[] counts = effectiveCounts(myDice, wildOnes);
         return raises.stream()
                 .filter(r -> r.faceValue() != currentBid.getFaceValue())
                 .sorted((a, b) -> {
@@ -467,17 +485,17 @@ public class AdaptiveDecisionEngine {
     }
 
     private static ScoredBid pickRaiseForStrategy(List<ScoredBid> raises, StrategyType strategy,
-            List<Integer> myDice, Bid currentBid) {
+            List<Integer> myDice, Bid currentBid, boolean wildOnes) {
         if (raises.isEmpty()) {
             return null;
         }
         return switch (strategy) {
-            case TRAP_BLUFF, AGGRESSIVE_BLUFF -> pickTrapBluff(raises, myDice).orElse(raises.get(0));
+            case TRAP_BLUFF, AGGRESSIVE_BLUFF -> pickTrapBluff(raises, myDice, wildOnes).orElse(raises.get(0));
             case VALUE_SQUEEZE, ENDGAME_TIGHT -> raises.stream()
                     .max((a, b) -> Double.compare(a.achievability(), b.achievability()))
                     .orElse(raises.get(0));
             case FACE_SWITCH -> {
-                ScoredBid sw = pickFaceSwitch(raises, currentBid, myDice);
+                ScoredBid sw = pickFaceSwitch(raises, currentBid, myDice, wildOnes);
                 yield sw != null ? sw : raises.get(0);
             }
             default -> raises.get(0);
@@ -556,9 +574,9 @@ public class AdaptiveDecisionEngine {
     }
 
     private List<ScoredBid> scoreValidRaises(Bid currentBid, List<Integer> myDice, int totalDice,
-            int unknownDice, double bluffThreshold, int activeCount, StrategyType strategy) {
+            int unknownDice, double bluffThreshold, int activeCount, StrategyType strategy, boolean wildOnes) {
         List<ScoredBid> scored = new ArrayList<>();
-        int[] myCounts = faceCounts(myDice);
+        int[] myCounts = effectiveCounts(myDice, wildOnes);
         int currentQty = currentBid.getQuantity();
         boolean favorTrap = strategy == StrategyType.TRAP_BLUFF
                 || strategy == StrategyType.AGGRESSIVE_BLUFF
@@ -570,7 +588,7 @@ public class AdaptiveDecisionEngine {
                     continue;
                 }
                 double achievability = BinomialProbability.probabilityAtLeast(qty, myCounts[face],
-                        unknownDice);
+                        unknownDice, pForFace(face, wildOnes));
                 double score;
                 boolean isBluff;
                 boolean thinHold = myCounts[face] <= 1;
@@ -634,8 +652,8 @@ public class AdaptiveDecisionEngine {
     }
 
     private Decision makeFirstBid(List<Integer> myDice, int totalDice, StrategyType strategy,
-            String cluster, double doubtThreshold, double bluffRate) {
-        int[] counts = faceCounts(myDice);
+            String cluster, double doubtThreshold, double bluffRate, boolean wildOnes) {
+        int[] counts = effectiveCounts(myDice, wildOnes);
         int bestFace = 1;
         int bestCount = counts[1];
         for (int face = 2; face <= 6; face++) {
@@ -751,14 +769,30 @@ public class AdaptiveDecisionEngine {
         return GameRules.isBidValid(new Bid(null, quantity, faceValue, null), previousBid);
     }
 
-    private static int countFace(List<Integer> dice, int face) {
+    private static int countFace(List<Integer> dice, int face, boolean wildOnes) {
         int c = 0;
         for (int d : dice) {
-            if (d == face) {
+            if (d == face || (wildOnes && face != 1 && d == 1)) {
                 c++;
             }
         }
         return c;
+    }
+
+    /** Per-die probability of counting towards {@code face} (wild ones double non-one faces). */
+    private static double pForFace(int face, boolean wildOnes) {
+        return wildOnes && face != 1 ? 2.0 / 6.0 : 1.0 / 6.0;
+    }
+
+    /** Per-face counts, with wild ones added to every non-one face in Liar's Dice. */
+    private static int[] effectiveCounts(List<Integer> dice, boolean wildOnes) {
+        int[] counts = faceCounts(dice);
+        if (wildOnes) {
+            for (int face = 2; face <= 6; face++) {
+                counts[face] += counts[1];
+            }
+        }
+        return counts;
     }
 
     private static int[] faceCounts(List<Integer> dice) {
