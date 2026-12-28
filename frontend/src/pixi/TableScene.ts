@@ -1141,10 +1141,14 @@ export class TableScene {
 
     // Opponents placement
     let desktopTopPodBottom = contentTop + 8;
+    // Bot games are spectated: pack the bot pods into rows at the very top
+    // (scores included) and keep the result panel below them.
+    const isBotGame = !!game.botGame;
+    let botPodsBottom = contentTop;
     const opponents = opponentsInTurnOrder(game, localId);
     const n = opponents.length;
     if (n > 0) {
-      if (desktop) {
+      if (desktop && !isBotGame) {
         const podW = clamp(
           W * (n <= 2 ? 0.28 : n === 3 ? 0.26 : n === 4 ? 0.235 : n <= 6 ? 0.205 : 0.19),
           200,
@@ -1198,6 +1202,7 @@ export class TableScene {
         const regionH = Math.max(60, regionBottom - regionTop);
         let cols: number;
         if (n === 1) cols = 1;
+        else if (isBotGame && desktop) cols = Math.min(n, Math.max(2, Math.floor(regionW / 320)));
         else if (compactLandscape) cols = Math.min(n, regionW >= 330 ? 3 : 2);
         else if (W >= 640 && n >= 5) cols = 3;
         else cols = 2;
@@ -1218,6 +1223,13 @@ export class TableScene {
           maxTotalH = Math.max(maxTotalH, b.bottom - b.top);
         }
         const fitScale = Math.min(1, cellH / Math.max(1, maxTotalH), cellW / Math.max(1, cardW));
+        // Bot game: rows are packed at the top using the pods' visual height
+        // (card + score track), instead of spreading over the whole region.
+        const visualH = maxTotalH * fitScale;
+        if (isBotGame) {
+          botPodsBottom = regionTop + rows * visualH + Math.max(0, rows - 1) * gapY;
+          desktopTopPodBottom = botPodsBottom + 8;
+        }
         opponents.forEach((op, i) => {
           const pod = this.pods.get(op.id);
           if (!pod) return;
@@ -1230,7 +1242,9 @@ export class TableScene {
           const rowW = rowCols * cellW + (rowCols - 1) * gapX;
           const startX = regionX0 + (regionW - rowW) / 2;
           const cellCx = startX + col * (cellW + gapX) + cellW / 2;
-          const cellCy = regionTop + row * (cellH + gapY) + cellH / 2;
+          const cellCy = isBotGame
+            ? regionTop + visualH / 2 + row * (visualH + gapY)
+            : regionTop + row * (cellH + gapY) + cellH / 2;
           this.podTargets.set(op.id, { x: cellCx, y: cellCy - offsetY });
         });
       }
@@ -1261,7 +1275,12 @@ export class TableScene {
     // Result panel: keep a comfortable margin below the top bar and around the
     // viewport edges, while still allowing it to overlay the table/pods.
     const resultVisible = !!game.showAllDice && !game.gameWinner;
-    const resultTop = topInset + (compactLandscape ? 10 : 14);
+    // Bot games: the result panel starts below the bot pods so their
+    // scores (token tracks) are never covered by it.
+    const resultTop = Math.max(
+      topInset + (compactLandscape ? 10 : 14),
+      isBotGame ? botPodsBottom + 10 : 0
+    );
     const resultBottom = H - (desktop ? 28 : compactLandscape ? 14 : 20);
     const resultMaxW = desktop ? Math.min(900, W - 80) : W - 24;
     const resultMaxH = Math.max(1, resultBottom - resultTop - 4);
