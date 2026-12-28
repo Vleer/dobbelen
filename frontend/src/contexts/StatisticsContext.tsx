@@ -96,7 +96,7 @@ interface StatisticsContextType {
   trackDoubt: (doubter: Player, targetBid: Bid, actualCount: number, success: boolean, game: Game) => void;
   trackRoundEnd: (winner: Player, game: Game, wasLastRound: boolean) => void;
   trackDiceRoll: (player: Player, dice: number[], game: Game) => void;
-  trackGameEnd: (winner: Player, game: Game) => void;
+  trackGameEnd: (winner: Player, game: Game, localPlayerId?: string) => void;
   resetStatistics: () => void;
   getPlayerStatistics: (playerId: string) => Partial<GameStatistics>;
 }
@@ -150,16 +150,17 @@ export const StatisticsProvider: React.FC<StatisticsProviderProps> = ({ children
     localStorage.setItem('gameStatistics', JSON.stringify(statistics));
   }, [statistics]);
 
-  // Calculate expected dice count based on probability
-  const calculateExpectedDiceCount = (totalDice: number, faceValue: number): number => {
-    // In Liar's Dice, 1s are typically wild, so probability is 1/3 for specific faces, 1/6 for 1s
-    const probability = faceValue === 1 ? 1/6 : 1/3;
-    return Math.round(totalDice * probability);
+  // Expected number of dice showing `faceValue` among `totalDice` unseen
+  // dice. Ones are wild only in Liar's Dice (and only towards non-one bids:
+  // p=1/3); in Classic/Mixed every face is p=1/6.
+  const calculateExpectedDiceCount = (totalDice: number, faceValue: number, wildOnes: boolean): number => {
+    const probability = wildOnes && faceValue !== 1 ? 1 / 3 : 1 / 6;
+    return totalDice * probability;
   };
 
   // Check if bid exceeds statistical probability
-  const bidExceedsProbability = (quantity: number, faceValue: number, totalDice: number): boolean => {
-    const expected = calculateExpectedDiceCount(totalDice, faceValue);
+  const bidExceedsProbability = (quantity: number, faceValue: number, totalDice: number, wildOnes: boolean): boolean => {
+    const expected = calculateExpectedDiceCount(totalDice, faceValue, wildOnes);
     return quantity > expected * 1.5; // Consider it exceeding if 50% above expected
   };
 
@@ -167,8 +168,10 @@ export const StatisticsProvider: React.FC<StatisticsProviderProps> = ({ children
     const player = game.players.find(p => p.id === bid.playerId);
     if (!player) return;
 
-    const totalDice = game.players.reduce((sum, p) => sum + p.dice.length, 0);
-    const exceedsProbability = bidExceedsProbability(bid.quantity, bid.faceValue, totalDice);
+    // diceCount is the authoritative pool size (hidden dice have no length).
+    const totalDice = game.players.reduce((sum, p) => sum + (p.diceCount || p.dice?.length || 0), 0);
+    const wildOnes = game.gameMode === 'LIARS_DICE';
+    const exceedsProbability = bidExceedsProbability(bid.quantity, bid.faceValue, totalDice, wildOnes);
     
     // Check aggressiveness - if there's a previous bid, see if this raises by more than 1
     let isAggressive = false;
@@ -279,13 +282,22 @@ export const StatisticsProvider: React.FC<StatisticsProviderProps> = ({ children
     });
   };
 
-  const trackGameEnd = (winner: Player, game: Game) => {
+  const trackGameEnd = (winner: Player, game: Game, localPlayerId?: string) => {
     setStatistics(prev => {
-      // Get the local player ID from localStorage or context
-      // Note: Statistics are per-device, not per-player
-      // We should only increment wins if the winner matches the device's player
-      const localPlayerId = localStorage.getItem('playerId');
-      const isLocalPlayerWinner = winner.id === localPlayerId;
+      // Statistics are per-device: only count a win when the winner is this
+      // device's player. The caller passes its local player id; fall back to
+      // the persisted game session for older call sites.
+      let resolvedLocalId = localPlayerId;
+      if (!resolvedLocalId) {
+        try {
+          const raw =
+            localStorage.getItem('game_session') || sessionStorage.getItem('game_session');
+          resolvedLocalId = raw ? JSON.parse(raw)?.playerId : undefined;
+        } catch {
+          resolvedLocalId = undefined;
+        }
+      }
+      const isLocalPlayerWinner = !!resolvedLocalId && winner.id === resolvedLocalId;
       
       return {
         ...prev,

@@ -172,6 +172,34 @@ public class Game {
     private boolean botGame;
     /** Extra pause after each bot move in a bot game (ms, clamped 0–10000). */
     private int botGameDelayMs = 1000;
+    /**
+     * Simulate mode (bot games only): pace moves and reveal pauses so a
+     * whole round takes roughly {@link #simulateMsPerMove}, then auto-restart
+     * so statistics accumulate over many fast games. Overrides the fixed
+     * after-move delay while on.
+     */
+    private boolean simulate;
+    /** Target delay per simulated move (ms, clamped 100–5000). */
+    private int simulateMsPerMove = 1000;
+    /** When the current (simulated) game started; 0 when not simulating. */
+    private long simulationStartedAtMs;
+    /** Bot moves made so far in the current simulated game. */
+    private int simulationMoveCount;
+    /** How many games to simulate in total before stopping (clamped 1–500). */
+    private int simulateGameCount = 10;
+    /** Simulated games finished so far in this run. */
+    private int simulateGamesCompleted;
+    /** Simulation paused by a spectator; bot turns are held while true. */
+    private boolean simulationPaused;
+    /** When the simulation was paused (for pacing-clock adjustment on resume). */
+    private long simulationPausedAtMs;
+    /**
+     * Monotonic start counter: incremented on every actual start/restart so
+     * clients can tell apart identical-looking hands across restarts.
+     */
+    private int epoch;
+    /** Monotonic reveal counter: incremented on every doubt/spot-on resolution. */
+    private int handSequence;
     /** Former human players watching a bot game; not seated, cannot act. */
     private List<Player> spectators = new ArrayList<>();
     private boolean isWaitingForPlayers;
@@ -375,6 +403,49 @@ public class Game {
     public void setBotGameDelayMs(int botGameDelayMs) {
         this.botGameDelayMs = Math.max(0, Math.min(10_000, botGameDelayMs));
     }
+
+    public boolean isSimulate() { return simulate; }
+    public void setSimulate(boolean simulate) { this.simulate = simulate; }
+
+    public int getSimulateMsPerMove() { return simulateMsPerMove; }
+    public void setSimulateMsPerMove(int simulateMsPerMove) {
+        this.simulateMsPerMove = Math.max(100, Math.min(5_000, simulateMsPerMove));
+    }
+
+    public long getSimulationStartedAtMs() { return simulationStartedAtMs; }
+    public void setSimulationStartedAtMs(long simulationStartedAtMs) {
+        this.simulationStartedAtMs = simulationStartedAtMs;
+    }
+
+    public int getSimulationMoveCount() { return simulationMoveCount; }
+    public void setSimulationMoveCount(int simulationMoveCount) {
+        this.simulationMoveCount = Math.max(0, simulationMoveCount);
+    }
+    public int incrementSimulationMoveCount() { return ++simulationMoveCount; }
+
+    public int getSimulateGameCount() { return simulateGameCount; }
+    public void setSimulateGameCount(int simulateGameCount) {
+        this.simulateGameCount = Math.max(1, Math.min(500, simulateGameCount));
+    }
+
+    public int getSimulateGamesCompleted() { return simulateGamesCompleted; }
+    public void setSimulateGamesCompleted(int simulateGamesCompleted) {
+        this.simulateGamesCompleted = Math.max(0, simulateGamesCompleted);
+    }
+    public int incrementSimulateGamesCompleted() { return ++simulateGamesCompleted; }
+
+    public boolean isSimulationPaused() { return simulationPaused; }
+    public void setSimulationPaused(boolean simulationPaused) { this.simulationPaused = simulationPaused; }
+
+    public long getSimulationPausedAtMs() { return simulationPausedAtMs; }
+    public void setSimulationPausedAtMs(long simulationPausedAtMs) { this.simulationPausedAtMs = simulationPausedAtMs; }
+
+    public int getEpoch() { return epoch; }
+    public void setEpoch(int epoch) { this.epoch = Math.max(0, epoch); }
+    public int incrementEpoch() { return ++epoch; }
+
+    public int getHandSequence() { return handSequence; }
+    public int incrementHandSequence() { return ++handSequence; }
 
     public List<Player> getSpectators() {
         if (spectators == null) {

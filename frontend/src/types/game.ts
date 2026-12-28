@@ -49,6 +49,13 @@ export interface Game {
   startingDiceCount?: number;
   botGame?: boolean;
   botGameDelayMs?: number;
+  simulate?: boolean;
+  simulateMsPerMove?: number;
+  simulateGameCount?: number;
+  simulateGamesCompleted?: number;
+  simulationPaused?: boolean;
+  epoch?: number;
+  handSequence?: number;
   spectators?: Player[];
   isWaitingForPlayers: boolean;
   showAllDice: boolean;
@@ -120,6 +127,13 @@ export interface GameResponse {
   startingDiceCount?: number;
   botGame?: boolean;
   botGameDelayMs?: number;
+  simulate?: boolean;
+  simulateMsPerMove?: number;
+  simulateGameCount?: number;
+  simulateGamesCompleted?: number;
+  simulationPaused?: boolean;
+  epoch?: number;
+  handSequence?: number;
   spectators?: Player[];
   isWaitingForPlayers: boolean;
   showAllDice: boolean;

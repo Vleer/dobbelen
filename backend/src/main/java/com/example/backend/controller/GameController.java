@@ -222,7 +222,8 @@ public class GameController {
                     ? com.example.backend.model.GameMode.fromString(request.getGameMode())
                     : null;
             Game game = gameService.updateGameSettings(gameId, request.getPlayerId(),
-                    mode, request.getStartingDiceCount(), request.getBotGame(), request.getBotGameDelayMs());
+                    mode, request.getStartingDiceCount(), request.getBotGame(), request.getBotGameDelayMs(),
+                    request.getSimulate(), request.getSimulateMsPerMove(), request.getSimulateGameCount());
             return ResponseEntity.ok(new GameResponse(game));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().build();
@@ -417,6 +418,20 @@ public class GameController {
         try {
             authenticate(gameService.getGame(gameId), request.getPlayerId(), token);
             GameResponse response = gameService.restartEndedGame(gameId, request.getPlayerId());
+            return ResponseEntity.ok(response);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().build();
+        }
+    }
+
+    /** Pause/resume a running simulation (spectators included). */
+    @PostMapping("/multiplayer/{gameId}/simulate-pause")
+    public ResponseEntity<GameResponse> setSimulationPaused(@PathVariable String gameId,
+            @RequestBody SimulationPauseRequest request,
+            @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
+        try {
+            authenticate(gameService.getGame(gameId), request.getPlayerId(), token);
+            GameResponse response = gameService.setSimulationPaused(gameId, request.getPlayerId(), request.isPaused());
             return ResponseEntity.ok(response);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().build();

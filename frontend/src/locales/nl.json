@@ -219,5 +219,21 @@
   "game.result.gameEnded": "Spel afgelopen",
   "game.result.restart": "Opnieuw starten",
   "game.result.changeSettings": "Instellingen wijzigen",
-  "game.result.newGame": "Nieuw spel"
+  "game.result.newGame": "Nieuw spel",
+  "game.history.hand.fiveOfAKind": "Vijf gelijken",
+  "game.history.thisGame": "Dit spel",
+  "game.history.allGames": "Alle spellen",
+  "game.history.allGamesHint": "Dit spel toont alleen het huidige spel. Alle spellen telt elk opgeslagen spel op dit apparaat bij elkaar op, gegroepeerd op spelersnaam. Veeg naar links/rechts over de statistieken om te wisselen.",
+  "game.history.handsRowHint": "Hoe vaak de onthulde dobbelstenen van deze speler precies dit patroon vormden. Werkt bij elke grootte (3-6 dobbelstenen, minder als dobbelstenen verloren gaan bij Liar's Dice / Mixed), geteld telkens als dobbelstenen worden onthuld na een twijfel of spot-on.",
+  "lobby.simulate": "Simuleren",
+  "lobby.simulatePerMove": "Seconden per zet",
+  "botStats.title": "Live statistieken",
+  "botStats.handsPlayed": "Handen",
+  "botStats.gamesCompleted": "Gespeelde spellen",
+  "botStats.scoreList": "Scores",
+  "botStats.gamesWon": "Gewonnen spellen",
+  "lobby.simulateGames": "Aantal spellen",
+  "botStats.pause": "Pauze",
+  "botStats.resume": "Hervatten",
+  "botStats.animation": "Animatie"
 }
