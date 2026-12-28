@@ -1033,6 +1033,43 @@ const GameTable: React.FC<GameTableProps> = ({
   const isCurrentPlayerGameWinner = game.gameWinner === localPlayerId;
   const playersContinued = game.playersContinued ?? [];
   const currentPlayerHasContinued = playersContinued.includes(localPlayerId);
+  // Bot-game end screen actions (spectators):
+  // Restart = same game again now; Change settings = lobby, settings kept;
+  // New game = fresh start with defaults, nothing preserved.
+  const handleRestartEndedGame = async () => {
+    if (!game.id || !localPlayerId) return;
+    try {
+      const updated = await gameApi.restartEndedGame(game.id, localPlayerId);
+      applyIncomingGame(updated as Game);
+    } catch (e) {
+      console.error('Failed to restart game:', e);
+      setError('Failed to restart game');
+    }
+  };
+  const handleChangeSettings = async () => {
+    if (!game.id || !localPlayerId) return;
+    try {
+      const updated = await gameApi.returnEndedGameToLobby(game.id, localPlayerId);
+      applyIncomingGame(updated as Game);
+      // The GAME_ENDED -> WAITING transition effect returns us to the lobby.
+    } catch (e) {
+      console.error('Failed to return to lobby:', e);
+      setError('Failed to return to lobby');
+    }
+  };
+  const handleNewGame = async () => {
+    // The host spectator ends the old room for everyone; other spectators
+    // simply leave. Either way we land on the fresh entry screen.
+    if (game.id && localPlayerId && game.hostPlayerId === localPlayerId) {
+      try {
+        await gameApi.endGame(game.id, localPlayerId);
+      } catch {
+        // Leaving locally regardless.
+      }
+    }
+    if (onBack) onBack(); else window.location.reload();
+  };
+
   const handleGameEndContinue = async () => {
     // Spectators have no rematch to continue into — back to the lobby.
     if ((game.spectators ?? []).some((s) => s.id === localPlayerId)) {
@@ -1096,6 +1133,9 @@ const GameTable: React.FC<GameTableProps> = ({
           onDoubt: () => handleAction("doubt"),
           onSpotOn: () => handleAction("spotOn"),
           onContinue: handleGameEndContinue,
+          onRestart: handleRestartEndedGame,
+          onChangeSettings: handleChangeSettings,
+          onNewGame: handleNewGame,
         }}
       />
 

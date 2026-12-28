@@ -409,6 +409,34 @@ public class GameController {
         }
     }
 
+    /** Restart an ended game with identical settings/players (spectators stay spectators). */
+    @PostMapping("/multiplayer/{gameId}/restart")
+    public ResponseEntity<GameResponse> restartEndedGame(@PathVariable String gameId,
+            @RequestBody ActionRequest request,
+            @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
+        try {
+            authenticate(gameService.getGame(gameId), request.getPlayerId(), token);
+            GameResponse response = gameService.restartEndedGame(gameId, request.getPlayerId());
+            return ResponseEntity.ok(response);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().build();
+        }
+    }
+
+    /** Return an ended game to its lobby with settings preserved for retuning. */
+    @PostMapping("/multiplayer/{gameId}/change-settings")
+    public ResponseEntity<GameResponse> returnEndedGameToLobby(@PathVariable String gameId,
+            @RequestBody ActionRequest request,
+            @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
+        try {
+            authenticate(gameService.getGame(gameId), request.getPlayerId(), token);
+            GameResponse response = gameService.returnEndedGameToLobby(gameId, request.getPlayerId());
+            return ResponseEntity.ok(response);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().build();
+        }
+    }
+
     @PostMapping("/multiplayer/{gameId}/chat")
     public ResponseEntity<Void> sendChatMessage(@PathVariable String gameId,
             @RequestBody ChatMessageRequest request,

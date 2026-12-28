@@ -210,5 +210,8 @@
   "lobby.joinAsPlayer": "Join game",
   "lobby.spectatorImposed": "The host made you a spectator.",
   "modes.oefaStartBlocked": "OefaBot only supports 1v1 Classic Dobbelen with 3 dice — spectate or remove extra players before starting.",
-  "game.result.gameEnded": "Game ended"
+  "game.result.gameEnded": "Game ended",
+  "game.result.restart": "Restart",
+  "game.result.changeSettings": "Change settings",
+  "game.result.newGame": "New game"
 }

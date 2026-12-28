@@ -226,6 +226,18 @@ export const gameApi = {
     return normalizeGame(response.data);
   },
 
+  /** Restart an ended bot game with identical settings/players/spectators. */
+  restartEndedGame: async (gameId: string, playerId: string): Promise<GameResponse> => {
+    const response = await axiosInstance.post<GameResponse>(`/api/games/multiplayer/${gameId}/restart`, { playerId });
+    return normalizeGame(response.data);
+  },
+
+  /** Return an ended game to its lobby with settings preserved (spectators reseated). */
+  returnEndedGameToLobby: async (gameId: string, playerId: string): Promise<GameResponse> => {
+    const response = await axiosInstance.post<GameResponse>(`/api/games/multiplayer/${gameId}/change-settings`, { playerId });
+    return normalizeGame(response.data);
+  },
+
   sendChatMessage: async (gameId: string, playerId: string, text: string): Promise<void> => {
     await axiosInstance.post(`/api/games/multiplayer/${gameId}/chat`, { playerId, text });
   },

@@ -1473,6 +1473,60 @@ public class GameService {
     }
 
     /**
+     * Restart an ended (bot) game with everything unchanged: same mode,
+     * dice, bot-game delay, seated players and spectators. Any seated
+     * player or spectator may trigger it; the countdown restarts play.
+     */
+    public GameResponse restartEndedGame(String gameId, String playerId) {
+        Game game = games.get(gameId);
+        if (game == null) {
+            throw new IllegalArgumentException("Game not found: " + gameId);
+        }
+        if (game.getState() != GameState.GAME_ENDED) {
+            throw new IllegalArgumentException("Game is not finished yet");
+        }
+        game.setWinner(null);
+        game.setGameWinner(null);
+        game.setPlayersContinued(new ArrayList<>());
+        game.setState(GameState.COUNTDOWN);
+        game.setCountdownEndTime(System.currentTimeMillis() + 3000L);
+        broadcastGameUpdate(gameId);
+        scheduleForGame(gameId, 3000, () -> doActualStart(gameId));
+        return getGameResponse(gameId);
+    }
+
+    /**
+     * Return an ended game to the lobby WAITING state preserving its
+     * settings (mode, dice, bot game + delay) and its people: spectators
+     * take their seats again so the host can retune bots/settings and
+     * start whenever ready. Clients already handle GAME_ENDED -> WAITING
+     * by reopening the lobby.
+     */
+    public GameResponse returnEndedGameToLobby(String gameId, String playerId) {
+        Game game = games.get(gameId);
+        if (game == null) {
+            throw new IllegalArgumentException("Game not found: " + gameId);
+        }
+        if (game.getState() != GameState.GAME_ENDED) {
+            throw new IllegalArgumentException("Game is not finished yet");
+        }
+        List<Player> formerSpectators = new ArrayList<>(game.getSpectators());
+        game.resetForNewGame();
+        for (Player spectator : formerSpectators) {
+            spectator.setHostImposedSpectator(false);
+            spectator.setEliminated(false);
+            spectator.setWinTokens(0);
+            spectator.setDiceCount(game.getStartingDiceCount());
+            spectator.getDice().clear();
+            if (game.getPlayers().stream().noneMatch(p -> p.getId().equals(spectator.getId()))) {
+                game.getPlayers().add(spectator);
+            }
+        }
+        broadcastGameUpdate(gameId);
+        return getGameResponse(gameId);
+    }
+
+    /**
      * Returns the dice values for a specific player in a game.
      * Used by the personal /my-dice endpoint so each player can retrieve their
      * own hidden dice without exposing opponents' values.

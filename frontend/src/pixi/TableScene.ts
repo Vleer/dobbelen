@@ -282,6 +282,9 @@ export class TableScene {
     this.notificationView = new NotificationView(this.palette, this.manager);
     this.gameEndView = new GameEndView(this.manager);
     this.gameEndView.onContinue = () => this.updateData?.callbacks.onContinue();
+    this.gameEndView.onRestart = () => this.updateData?.callbacks.onRestart?.();
+    this.gameEndView.onChangeSettings = () => this.updateData?.callbacks.onChangeSettings?.();
+    this.gameEndView.onNewGame = () => this.updateData?.callbacks.onNewGame?.();
   }
 
   async init() {
@@ -1872,6 +1875,9 @@ export class TableScene {
         viewportWidth: W,
         viewportHeight: H,
         onContinue: () => u.callbacks.onContinue(),
+        onRestart: () => u.callbacks.onRestart?.(),
+        onChangeSettings: () => u.callbacks.onChangeSettings?.(),
+        onNewGame: () => u.callbacks.onNewGame?.(),
       });
     } else {
       this.gameEndView.setData(null);

@@ -7,6 +7,10 @@ export interface SceneCallbacks {
   onDoubt: () => void;
   onSpotOn: () => void;
   onContinue: () => void;
+  /** Bot-game end screen actions (spectators). */
+  onRestart?: () => void;
+  onChangeSettings?: () => void;
+  onNewGame?: () => void;
 }
 
 export interface SceneUpdate {

@@ -216,5 +216,8 @@
   "lobby.joinAsPlayer": "Doe mee",
   "lobby.spectatorImposed": "De host heeft je toeschouwer gemaakt.",
   "modes.oefaStartBlocked": "OefaBot ondersteunt alleen 1 tegen 1 Klassiek dobbelen met 3 dobbelstenen — laat extra spelers toekijken of verwijder ze voordat je start.",
-  "game.result.gameEnded": "Spel afgelopen"
+  "game.result.gameEnded": "Spel afgelopen",
+  "game.result.restart": "Opnieuw starten",
+  "game.result.changeSettings": "Instellingen wijzigen",
+  "game.result.newGame": "Nieuw spel"
 }

@@ -382,6 +382,9 @@ export interface GameEndState {
   viewportWidth: number;
   viewportHeight: number;
   onContinue: () => void;
+  onRestart?: () => void;
+  onChangeSettings?: () => void;
+  onNewGame?: () => void;
 }
 
 export class GameEndView extends Container {
@@ -401,6 +404,9 @@ export class GameEndView extends Container {
   private pulse = 0;
 
   onContinue?: () => void;
+  onRestart?: () => void;
+  onChangeSettings?: () => void;
+  onNewGame?: () => void;
 
   constructor(manager: TweenManager) {
     super();
@@ -472,6 +478,9 @@ export class GameEndView extends Container {
       data.t('game.result.youLoseGame'),
       data.t('game.result.gameEnded'),
       data.t('lobby.back'),
+      data.t('game.result.restart'),
+      data.t('game.result.changeSettings'),
+      data.t('game.result.newGame'),
       data.t('game.result.opponentHasWonGame', { playerName: winnerPlayer?.name || '' }),
       data.t('game.continue'),
       data.t('game.continuing'),
@@ -692,6 +701,9 @@ export class GameEndView extends Container {
       const btnW = Math.min(maxW - pad * 2, compact ? 180 : 220);
 
       const gap = compact ? 10 : 14;
+      // Spectators (bot games) get Restart / Change settings / New game
+      // instead of the single Continue/Back button.
+      const buttonsH = isSpectator ? btnH * 3 + gap * 2 : btnH;
       const Hcard =
         pad +
         crownH +
@@ -701,7 +713,7 @@ export class GameEndView extends Container {
         gap +
         pillH +
         gap +
-        btnH +
+        buttonsH +
         pad;
 
       const bg = new Graphics();
@@ -784,31 +796,53 @@ export class GameEndView extends Container {
         text: p.textMuted,
         fillAlpha: 0.6,
       };
-      const btn = new PixiButton({
-        width: btnW,
-        height: btnH,
-        label: isSpectator ? t('lobby.back') : this.clickedContinue ? t('game.continuing') : t('game.continue'),
-        fontSize: compact ? 16 : 18,
-        palette: p,
-        manager: this.manager,
-        style: btnStyle,
-        disabledStyle,
-        disabled: this.clickedContinue,
-        onTap: () => {
-          if (isSpectator) {
-            // Spectators head back to the lobby instead of continuing a rematch.
+      if (isSpectator) {
+        // Bot-game end screen: Restart (same settings, play again now),
+        // Change settings (lobby with settings preserved), New game
+        // (fresh defaults, nothing preserved).
+        const actions: { label: string; onTap: () => void }[] = [
+          { label: t('game.result.restart'), onTap: () => (data.onRestart ?? this.onRestart)?.() },
+          { label: t('game.result.changeSettings'), onTap: () => (data.onChangeSettings ?? this.onChangeSettings)?.() },
+          { label: t('game.result.newGame'), onTap: () => (data.onNewGame ?? this.onNewGame)?.() },
+        ];
+        actions.forEach((action, idx) => {
+          const btn = new PixiButton({
+            width: btnW,
+            height: btnH,
+            label: action.label,
+            fontSize: compact ? 16 : 18,
+            palette: p,
+            manager: this.manager,
+            style: btnStyle,
+            disabledStyle,
+            onTap: action.onTap,
+          });
+          btn.position.set(-btnW / 2, y + idx * (btnH + gap));
+          card.addChild(btn);
+          this.buttons.push(btn);
+        });
+      } else {
+        const btn = new PixiButton({
+          width: btnW,
+          height: btnH,
+          label: this.clickedContinue ? t('game.continuing') : t('game.continue'),
+          fontSize: compact ? 16 : 18,
+          palette: p,
+          manager: this.manager,
+          style: btnStyle,
+          disabledStyle,
+          disabled: this.clickedContinue,
+          onTap: () => {
+            this.clickedContinue = true;
+            btn.setDisabled(true);
+            btn.setLabel(t('game.continuing'));
             this.onContinue?.();
-            return;
-          }
-          this.clickedContinue = true;
-          btn.setDisabled(true);
-          btn.setLabel(t('game.continuing'));
-          this.onContinue?.();
-        },
-      });
-      btn.position.set(-btnW / 2, y);
-      card.addChild(btn);
-      this.buttons.push(btn);
+          },
+        });
+        btn.position.set(-btnW / 2, y);
+        card.addChild(btn);
+        this.buttons.push(btn);
+      }
 
       this.cardW = maxW;
       this.cardH = Hcard;

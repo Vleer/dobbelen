@@ -395,4 +395,53 @@ class GameModeServiceTest {
                 () -> gameService.setSpectator(game.getId(), host.getId(), bot.getId(), true));
         assertEquals(2, game.getPlayers().size());
     }
+
+    @Test
+    void botGameEnd_restartKeepsEverything_changeSettingsRestoresLobby() throws Exception {
+        Game game = gameService.createMultiplayerGame(true, GameMode.CLASSIC, 3);
+        gameService.joinGame(game.getId(), "Hosty");
+        gameService.joinGame(game.getId(), "Guest");
+        gameService.joinGame(game.getId(), "AI Henk");
+        gameService.joinGame(game.getId(), "🧠AI Jan");
+        Player host = game.getPlayers().get(0);
+        Player guest = game.getPlayers().get(1);
+        gameService.updateGameSettings(game.getId(), host.getId(), null, null, true, 2000);
+        gameService.startMultiplayerGame(game.getId(), host.getId());
+
+        java.lang.reflect.Method doActualStart = GameService.class.getDeclaredMethod("doActualStart", String.class);
+        doActualStart.setAccessible(true);
+
+        // Finish the game with a bot on 7 tokens, then Restart: same players,
+        // same spectators, settings untouched, straight back into countdown.
+        game.getPlayers().get(0).setWinTokens(7);
+        game.setWinner(game.getPlayers().get(0).getId());
+        game.setGameWinner(game.getPlayers().get(0).getId());
+        game.setState(GameState.GAME_ENDED);
+        gameService.restartEndedGame(game.getId(), host.getId());
+        assertEquals(GameState.COUNTDOWN, game.getState());
+        assertNull(game.getGameWinner());
+        assertEquals(2, game.getPlayers().size());
+        assertEquals(2, game.getSpectators().size());
+        assertTrue(game.isBotGame());
+        assertEquals(2000, game.getBotGameDelayMs());
+
+        doActualStart.invoke(gameService, game.getId());
+        assertEquals(GameState.IN_PROGRESS, game.getState());
+        assertTrue(game.getPlayers().stream().allMatch(p -> p.getWinTokens() == 0 && p.getDice().size() == 3));
+
+        // Finish again, then Change settings: back to a WAITING lobby with
+        // settings preserved and the humans seated again.
+        game.setState(GameState.GAME_ENDED);
+        gameService.returnEndedGameToLobby(game.getId(), guest.getId());
+        assertEquals(GameState.WAITING_FOR_PLAYERS, game.getState());
+        assertTrue(game.isWaitingForPlayers());
+        assertEquals(4, game.getPlayers().size());
+        assertTrue(game.getSpectators().isEmpty());
+        assertTrue(game.getPlayers().stream().anyMatch(p -> p.getName().equals("Hosty")));
+        assertTrue(game.getPlayers().stream().anyMatch(p -> p.getName().equals("Guest")));
+        assertEquals(GameMode.CLASSIC, game.getGameMode());
+        assertEquals(3, game.getStartingDiceCount());
+        assertTrue(game.isBotGame());
+        assertEquals(2000, game.getBotGameDelayMs());
+    }
 }
