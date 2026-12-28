@@ -406,12 +406,30 @@ public class Game {
     public void moveHumanPlayersToSpectators() {
         List<Player> humans = players.stream().filter(p -> !p.isAI()).toList();
         for (Player human : humans) {
-            human.setDiceCount(0);
-            human.getDice().clear();
-            human.setEliminated(false);
-            getSpectators().add(human);
+            moveToSpectators(human, true);
         }
-        players.removeAll(humans);
+    }
+
+    /** Move one seated player to the spectators (clears their hand). */
+    public void moveToSpectators(Player player, boolean imposedByHost) {
+        player.setDiceCount(0);
+        player.getDice().clear();
+        player.setEliminated(false);
+        player.setHostImposedSpectator(imposedByHost);
+        players.remove(player);
+        if (getSpectators().stream().noneMatch(p -> p.getId().equals(player.getId()))) {
+            getSpectators().add(player);
+        }
+    }
+
+    /** Seat a spectator back as a player (order: appended at the end). */
+    public void seatSpectator(Player player) {
+        player.setHostImposedSpectator(false);
+        player.setDiceCount(startingDiceCount);
+        getSpectators().remove(player);
+        if (players.stream().noneMatch(p -> p.getId().equals(player.getId()))) {
+            players.add(player);
+        }
     }
 
     /** Total dice held by players still in play (their current pools, not starting counts). */

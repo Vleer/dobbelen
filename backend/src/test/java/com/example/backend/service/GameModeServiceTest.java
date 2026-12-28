@@ -319,4 +319,50 @@ class GameModeServiceTest {
         assertEquals(3, game.getPlayers().size());
         assertTrue(game.getSpectators().isEmpty());
     }
+
+    @Test
+    void spectate_selfChosenCanUndo_hostImposedCannot() {
+        Game game = gameService.createMultiplayerGame(true, GameMode.CLASSIC, 5);
+        gameService.joinGame(game.getId(), "Hosty");
+        gameService.joinGame(game.getId(), "Guest");
+        gameService.joinGame(game.getId(), "AI Henk");
+        Player host = game.getPlayers().get(0);
+        Player guest = game.getPlayers().get(1);
+
+        // Guest spectates themselves: out of the player count, free to return.
+        gameService.setSpectator(game.getId(), guest.getId(), guest.getId(), true);
+        assertEquals(2, game.getPlayers().size());
+        assertEquals(1, game.getSpectators().size());
+        assertFalse(game.getSpectators().get(0).isHostImposedSpectator());
+
+        gameService.setSpectator(game.getId(), guest.getId(), guest.getId(), false);
+        assertEquals(3, game.getPlayers().size());
+        assertTrue(game.getSpectators().isEmpty());
+
+        // A non-host cannot spectate somebody else.
+        assertThrows(IllegalArgumentException.class,
+                () -> gameService.setSpectator(game.getId(), guest.getId(), host.getId(), true));
+
+        // Host imposes spectating on the guest — now locked for everyone.
+        gameService.setSpectator(game.getId(), host.getId(), guest.getId(), true);
+        assertTrue(game.getSpectators().get(0).isHostImposedSpectator());
+        assertThrows(IllegalArgumentException.class,
+                () -> gameService.setSpectator(game.getId(), guest.getId(), guest.getId(), false));
+        assertThrows(IllegalArgumentException.class,
+                () -> gameService.setSpectator(game.getId(), host.getId(), guest.getId(), false));
+        assertEquals(2, game.getPlayers().size());
+    }
+
+    @Test
+    void spectate_botsCannotSpectate() {
+        Game game = gameService.createMultiplayerGame(true, GameMode.CLASSIC, 5);
+        gameService.joinGame(game.getId(), "Hosty");
+        gameService.joinGame(game.getId(), "AI Henk");
+        Player host = game.getPlayers().get(0);
+        Player bot = game.getPlayers().get(1);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> gameService.setSpectator(game.getId(), host.getId(), bot.getId(), true));
+        assertEquals(2, game.getPlayers().size());
+    }
 }

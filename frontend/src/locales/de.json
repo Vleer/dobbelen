@@ -205,5 +205,9 @@
   "lobby.botGameHint": "All players spectate — only bots play, starting at Start Game.",
   "lobby.botGameWarning": "{{names}} will become spectators and bots will play. Continue?",
   "lobby.botGameNeedBots": "Bot game needs at least 2 bots — add bots first.",
-  "lobby.spectating": "Spectating"
+  "lobby.spectating": "Spectating",
+  "lobby.spectate": "Spectate",
+  "lobby.makeSpectator": "Make spectator",
+  "lobby.joinAsPlayer": "Join game",
+  "lobby.spectatorImposed": "The host made you a spectator."
 }

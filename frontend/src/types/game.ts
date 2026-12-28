@@ -9,6 +9,8 @@ export interface Player {
   dice: number[];
   winTokens: number;
   color: string;
+  /** Spectators only: host put them here, they cannot re-seat themselves. */
+  imposedByHost?: boolean;
 }
 
 export interface Bid {

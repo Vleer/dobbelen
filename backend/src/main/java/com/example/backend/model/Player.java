@@ -21,6 +21,12 @@ public class Player {
     private int winTokens;
     private String color; // Player color
     private String aiType; // null for human, "EASY_AI", "MEDIUM_AI", or "HARD_AI" for AI players
+    /**
+     * True only while this player sits in the spectators list because the
+     * host (or a host-started bot game) put them there. Such spectators
+     * cannot seat themselves again; self-chosen spectators can.
+     */
+    private boolean hostImposedSpectator;
 
     /**
      * Secret proving this browser is this player.
@@ -196,6 +202,11 @@ public class Player {
 
     public boolean isAI() {
         return aiType != null && !aiType.isEmpty();
+    }
+
+    public boolean isHostImposedSpectator() { return hostImposedSpectator; }
+    public void setHostImposedSpectator(boolean hostImposedSpectator) {
+        this.hostImposedSpectator = hostImposedSpectator;
     }
 
     // Also ignored on the accessor so the credential stays out of any serialised payload even if the

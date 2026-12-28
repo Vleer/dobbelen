@@ -234,7 +234,11 @@ const GameTable: React.FC<GameTableProps> = ({
     if (!currentGame || !localPlayerId) return;
     try {
       const updatedGame = await gameApi.getMultiplayerGame(currentGame.id, localPlayerId);
-      if (!updatedGame.players.some((p) => p.id === localPlayerId)) {
+      // Spectators (bot games) are not in players — they are still legitimately here.
+      const stillPresent =
+        updatedGame.players.some((p) => p.id === localPlayerId) ||
+        (updatedGame.spectators ?? []).some((s) => s.id === localPlayerId);
+      if (!stillPresent) {
         onBackRef.current?.();
         return;
       }
@@ -644,7 +648,11 @@ const GameTable: React.FC<GameTableProps> = ({
         webSocketService.connect(gameId, {
           onGameUpdate: (updatedGame) => {
             console.log("WebSocket game update received:", updatedGame);
-            if (localPlayerId && !updatedGame.players.some((p) => p.id === localPlayerId)) {
+            if (
+              localPlayerId &&
+              !updatedGame.players.some((p) => p.id === localPlayerId) &&
+              !(updatedGame.spectators ?? []).some((s) => s.id === localPlayerId)
+            ) {
               onBackRef.current?.();
               return;
             }
@@ -1190,7 +1198,8 @@ const GameTable: React.FC<GameTableProps> = ({
                   onClose={() => setShowChat(false)}
                   messages={game.chatMessages ?? []}
                   playerId={localPlayerId}
-                  playerName={game.players.find(p => p.id === localPlayerId)?.name ?? ''}
+                  playerName={game.players.find(p => p.id === localPlayerId)?.name ??
+                    (game.spectators ?? []).find(s => s.id === localPlayerId)?.name ?? initialUsername ?? ''}
                   gameId={game.id}
                   isMobile={useMobileLayout}
                   variant="popover"

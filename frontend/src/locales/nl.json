@@ -211,5 +211,9 @@
   "lobby.botGameHint": "Alle spelers kijken toe — alleen bots spelen, vanaf Start spel.",
   "lobby.botGameWarning": "{{names}} wordt toeschouwer en de bots spelen. Doorgaan?",
   "lobby.botGameNeedBots": "Botspel heeft minstens 2 bots nodig — voeg eerst bots toe.",
-  "lobby.spectating": "Kijkt toe"
+  "lobby.spectating": "Kijkt toe",
+  "lobby.spectate": "Toekijken",
+  "lobby.makeSpectator": "Maak toeschouwer",
+  "lobby.joinAsPlayer": "Doe mee",
+  "lobby.spectatorImposed": "De host heeft je toeschouwer gemaakt."
 }

@@ -230,6 +230,24 @@ public class GameController {
     }
 
     /**
+     * Lobby spectating: move yourself (or, host only, somebody else) between
+     * the seats and the spectators. Host-imposed spectators cannot undo it.
+     */
+    @PostMapping("/multiplayer/{gameId}/spectators")
+    public ResponseEntity<GameResponse> setSpectator(@PathVariable String gameId,
+            @RequestBody SpectatorRequest request,
+            @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
+        try {
+            authenticate(gameService.getGame(gameId), request.getPlayerId(), token);
+            Game game = gameService.setSpectator(gameId, request.getPlayerId(),
+                    request.getTargetPlayerId(), request.isSpectator());
+            return ResponseEntity.ok(new GameResponse(game));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().build();
+        }
+    }
+
+    /**
      * Join a game. The response carries the joining player's session token - this is the only time
      * it is disclosed, so a client must store it and present it on every later request.
      */

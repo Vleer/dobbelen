@@ -879,6 +879,56 @@ public class GameService {
     }
 
     /**
+     * Lobby spectating. Anyone seated may spectate themselves (and later
+     * take a seat again, if one is free). The host may additionally spectate
+     * other human players — that is imposed and cannot be undone by the
+     * target. Spectators sit outside {@code players}, so they never count
+     * towards the player count or the two-player start minimum.
+     */
+    public Game setSpectator(String gameId, String requestingPlayerId, String targetPlayerId, boolean spectator) {
+        Game game = getGame(gameId);
+        if (game.getState() != GameState.WAITING_FOR_PLAYERS) {
+            throw new IllegalArgumentException("Can only change spectators in the lobby");
+        }
+        if (targetPlayerId == null || targetPlayerId.isBlank()) {
+            throw new IllegalArgumentException("Missing target player");
+        }
+        boolean self = targetPlayerId.equals(requestingPlayerId);
+
+        if (spectator) {
+            Player target = game.getPlayers().stream()
+                    .filter(p -> p.getId().equals(targetPlayerId))
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("Player not found in game"));
+            if (target.isAI()) {
+                throw new IllegalArgumentException("Bots cannot spectate");
+            }
+            if (!self && !game.isHost(requestingPlayerId)) {
+                throw new IllegalArgumentException("Only the host can make other players spectators");
+            }
+            game.moveToSpectators(target, !self);
+        } else {
+            if (!self) {
+                throw new IllegalArgumentException("Only the spectator themselves can take a seat again");
+            }
+            Player target = game.getSpectator(targetPlayerId);
+            if (target == null) {
+                throw new IllegalArgumentException("Player is not a spectator");
+            }
+            if (target.isHostImposedSpectator()) {
+                throw new IllegalArgumentException("The host made you a spectator — you cannot undo that");
+            }
+            if (game.getPlayers().size() >= game.getMaxPlayers()) {
+                throw new IllegalArgumentException("Game is full");
+            }
+            game.seatSpectator(target);
+        }
+
+        broadcastGameUpdate(gameId);
+        return game;
+    }
+
+    /**
      * Host calls this while the lobby UI is visible so the game stays on the public list.
      * Idle hosts (no ping within the configured TTL) are omitted from the list;
      * the game still exists and can be rejoined via link or code.

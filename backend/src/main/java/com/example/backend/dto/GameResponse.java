@@ -401,6 +401,8 @@ public class GameResponse {
     private List<Integer> dice;
     private int winTokens;
     private String color;
+    /** Spectators only: the host put this person here, so they cannot re-seat themselves. */
+    private boolean imposedByHost;
 
         public PlayerInfo(Player player) {
             this.id = player.getId();
@@ -412,6 +414,7 @@ public class GameResponse {
             this.dice = new ArrayList<>(player.getDice());
             this.winTokens = player.getWinTokens();
             this.color = player.getColor();
+            this.imposedByHost = player.isHostImposedSpectator();
         }
 
         // Getters and Setters
@@ -423,6 +426,9 @@ public class GameResponse {
 
     public String getColor() { return color; }
     public void setColor(String color) { this.color = color; }
+
+    public boolean isImposedByHost() { return imposedByHost; }
+    public void setImposedByHost(boolean imposedByHost) { this.imposedByHost = imposedByHost; }
 
         public int getDiceCount() { return diceCount; }
         public void setDiceCount(int diceCount) { this.diceCount = diceCount; }

@@ -582,6 +582,19 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
     }
   };
 
+  /** Spectate (self, or host-imposed on others) / re-seat in the lobby. */
+  const setSpectator = async (targetPlayerId: string, spectator: boolean) => {
+    if (!game || !myPlayerId) return;
+    try {
+      const updatedGame = await gameApi.setSpectator(game.id, myPlayerId, targetPlayerId, spectator);
+      setGame(updatedGame);
+      setError("");
+    } catch (err: any) {
+      console.error("Error changing spectator:", err);
+      setError(err.response?.data?.message || err.message || "Failed to change spectator");
+    }
+  };
+
   const kickPlayer = async (playerId: string) => {
     if (!game || !isHost) return;
     const hostId = game.hostPlayerId || game.players[0]?.id;
@@ -1071,6 +1084,21 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                   </span>
                   <span className="lobby-chip shrink-0">?</span>
                 </button>
+                {amSpectator &&
+                  ((game.spectators ?? []).find((s) => s.id === myPlayerId)?.imposedByHost ? (
+                    <p className="pt-1.5 text-[11px] md:text-xs font-semibold text-center" style={{ color: 'var(--game-accent-text)' }}>
+                      {t("lobby.spectatorImposed")}
+                    </p>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={game.players.length >= (game.maxPlayers ?? MAX_PLAYERS_PER_GAME)}
+                      onClick={() => myPlayerId && setSpectator(myPlayerId, false)}
+                      className="lobby-btn lobby-btn-ghost interactive-press w-full mt-1.5 px-3 py-1.5 text-xs md:text-sm"
+                    >
+                      ↩ {t("lobby.joinAsPlayer")}
+                    </button>
+                  ))}
                 {showGuestModeHelp && (
                   <div className="pt-2">
                     <ModeDiagram mode={game.gameMode ?? 'CLASSIC'} />
@@ -1188,6 +1216,17 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                           </span>
                         )}
                       </span>
+                      {(player.id === myPlayerId ||
+                        (isHost && !amSpectator && !playerIsHost && !isAI)) && (
+                        <button
+                          onClick={() => setSpectator(player.id, true)}
+                          className="lobby-btn lobby-btn-ghost interactive-press ml-2 w-7 h-7 min-h-0 p-0 rounded-full text-sm leading-none shrink-0"
+                          title={player.id === myPlayerId ? t("lobby.spectate") : t("lobby.makeSpectator")}
+                          aria-label={player.id === myPlayerId ? t("lobby.spectate") : t("lobby.makeSpectator")}
+                        >
+                          👀
+                        </button>
+                      )}
                       {isHost && !playerIsHost && (
                         <button
                           onClick={() => {
@@ -1207,6 +1246,11 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                   );
                 })}
               </div>
+              {(game.spectators ?? []).length > 0 && (
+                <p className="text-[11px] md:text-xs pt-1.5 font-semibold truncate" style={{ color: 'var(--game-text-muted)' }}>
+                  👀 {t("lobby.spectating")}: {(game.spectators ?? []).map((s) => s.name).join(", ")}
+                </p>
+              )}
             </div>
 
             </div>

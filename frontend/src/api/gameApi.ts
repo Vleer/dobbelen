@@ -114,6 +114,20 @@ export const gameApi = {
     return normalizeGame(response.data);
   },
 
+  /** Move a lobby player to the spectators (host may also move others), or back to a seat. */
+  setSpectator: async (
+    gameId: string,
+    playerId: string,
+    targetPlayerId: string,
+    spectator: boolean
+  ): Promise<GameResponse> => {
+    const response = await axiosInstance.post<GameResponse>(
+      `/api/games/multiplayer/${gameId}/spectators`,
+      { playerId, targetPlayerId, spectator }
+    );
+    return normalizeGame(response.data);
+  },
+
   /**
    * Join a multiplayer game.
    *
