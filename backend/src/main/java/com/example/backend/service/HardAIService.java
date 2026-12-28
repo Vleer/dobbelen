@@ -24,8 +24,6 @@ import java.util.concurrent.ConcurrentHashMap;
 @Service
 public class HardAIService {
 
-    private static final long MAX_THINKING_DELAY_MS = 10_000L;
-
     private final AdaptiveDecisionEngine decisionEngine;
     private final OpponentProfiler profiler;
     private final HardAIHistoryStore historyStore;
@@ -145,17 +143,11 @@ public class HardAIService {
     }
 
     /**
-     * Thinking delay capped at 10 seconds.
-     * First turn: 6.5–8.5s; otherwise 1.5–3.5s.
+     * No built-in thinking delay: Hard plays instantly like the other bots.
+     * Any pacing comes from the selected bot-game delay-after-move setting.
      */
     public long getThinkingDelay(boolean isFirstTurn) {
-        long delay;
-        if (isFirstTurn) {
-            delay = 6500L + (long) (Math.random() * 2000);
-        } else {
-            delay = 1500L + (long) (Math.random() * 2000);
-        }
-        return Math.min(delay, MAX_THINKING_DELAY_MS);
+        return 0;
     }
 
     /**

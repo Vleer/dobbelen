@@ -211,10 +211,9 @@ public class OefaBotService {
         roundEndTimes.remove(gameId);
     }
 
-    /** The original page "thinks" for ~0.5s; keep OefaBot brisk but not instant. */
+    /** No built-in delay either: OefaBot acts immediately, paced only by the selected delay. */
     public long getThinkingDelay(boolean isFirstTurn) {
-        return isFirstTurn ? 900 + (long) (random.nextDouble() * 600)
-                : 600 + (long) (random.nextDouble() * 600);
+        return 0;
     }
 
     /**

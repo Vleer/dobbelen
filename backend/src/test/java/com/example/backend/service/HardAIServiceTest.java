@@ -47,14 +47,10 @@ class HardAIServiceTest {
     }
 
     @Test
-    void thinkingDelayNeverExceeds10Seconds() {
+    void thinkingDelayIsZero_botsPlayInstantly() {
         for (int i = 0; i < 50; i++) {
-            long first = service.getThinkingDelay(true);
-            long normal = service.getThinkingDelay(false);
-            assertTrue(first <= 10_000, "First turn delay must be <= 10s, got: " + first);
-            assertTrue(normal <= 10_000, "Normal delay must be <= 10s, got: " + normal);
-            assertTrue(first >= 6500 && first <= 8500, "First turn expected 6.5–8.5s, got: " + first);
-            assertTrue(normal >= 1500 && normal <= 3500, "Normal expected 1.5–3.5s, got: " + normal);
+            assertEquals(0, service.getThinkingDelay(true));
+            assertEquals(0, service.getThinkingDelay(false));
         }
     }
 
