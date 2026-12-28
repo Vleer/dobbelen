@@ -53,12 +53,12 @@ const EmojiPicker: React.FC<EmojiPickerProps> = ({ onEmojiSelect, isOpen, onClos
   return (
     <div
       ref={pickerRef}
-      className="absolute bottom-full mb-2 left-0 rounded-lg shadow-2xl border-2 animate-slide-up z-50"
+      className="absolute bottom-full mb-2 left-0 rounded-lg shadow-2xl border-2 animate-slide-up z-50 overflow-y-auto chat-scrollbar"
       style={{
         backgroundColor: 'var(--panel-bg)',
         borderColor: 'var(--panel-border)',
-        width: '280px',
-        maxHeight: '360px',
+        width: 'min(280px, calc(100vw - 1rem))',
+        maxHeight: 'min(360px, calc(100dvh - 9rem))',
       }}
     >
       {/* Reactions grid */}

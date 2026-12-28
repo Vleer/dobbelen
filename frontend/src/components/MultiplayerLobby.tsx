@@ -688,31 +688,29 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
   };
 
   return (
-    <div className="lobby-backdrop flex flex-col min-h-screen select-none">
-      {/* Spacer for shared top menu in App.tsx */}
-      <div className="flex-shrink-0 h-12 md:h-[3.25rem]" />
-
-      <div className="flex-1 flex items-start md:items-center justify-center px-3 pb-5 pt-1 md:px-4 md:pb-8 md:pt-2 overflow-auto">
-        <div className="lobby-shell p-4 md:p-7 w-full max-w-md md:max-w-xl">
+    <div className="lobby-backdrop flex flex-col flex-1 min-h-0 w-full overflow-hidden select-none">
+      <div className="flex-1 min-h-0 flex items-start justify-center px-2 pb-2 pt-1 md:px-3 md:pb-3 md:pt-1 overflow-hidden">
+        <div className={`lobby-shell p-2.5 md:p-4 w-full ${game ? 'max-w-md md:max-w-3xl' : 'max-w-md md:max-w-xl'} max-h-full overflow-y-auto chat-scrollbar`}>
         {!game ? (
-          <div className="space-y-4 md:space-y-5">
-            <div className="relative text-center pt-1">
-              <div className="flex items-end justify-center gap-1 mb-2" aria-hidden>
+          <div className="lobby-main grid gap-2 md:gap-2.5">
+            <div className="space-y-2 md:space-y-2.5 min-w-0">
+            <div className="relative text-center">
+              <div className="lobby-dice-row flex items-end justify-center gap-1 mb-1" aria-hidden>
                 <span className="-rotate-12 -translate-y-0.5">
-                  <DiceSVG value={5} size="sm" />
+                  <DiceSVG value={5} size="xs" />
                 </span>
-                <span className="translate-y-1">
-                  <DiceSVG value={1} size="md" />
+                <span className="translate-y-0.5">
+                  <DiceSVG value={1} size="sm" />
                 </span>
                 <span className="rotate-12 -translate-y-0.5">
-                  <DiceSVG value={3} size="sm" />
+                  <DiceSVG value={3} size="xs" />
                 </span>
               </div>
-              <h1 className="lobby-title text-3xl md:text-5xl leading-tight">
+              <h1 className="lobby-title text-xl md:text-3xl leading-tight">
                 {t("game.title")}
               </h1>
               <div
-                className="mx-auto mt-2 h-px w-36 md:w-52"
+                className="mx-auto mt-1 h-px w-28 md:w-40"
                 style={{
                   background:
                     'linear-gradient(90deg, transparent, color-mix(in srgb, var(--game-highlight) 70%, transparent), transparent)',
@@ -721,7 +719,7 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
             </div>
 
             {/* Player Name */}
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               <label className="lobby-section-title block">
                 {t("lobby.username")}
               </label>
@@ -735,7 +733,7 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                     if (nameFieldGlow) setNameFieldGlow(false);
                   }}
                   onFocus={(e) => e.target.select()}
-                  className="lobby-input flex-1 min-w-0 text-base md:text-lg"
+                  className="lobby-input flex-1 min-w-0 text-sm md:text-base"
                   style={{
                     animation: nameFieldGlow ? 'name-field-glow 0.9s ease-out' : undefined,
                   }}
@@ -748,20 +746,20 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                     setPlayerName(getRandomDutchName());
                     if (nameFieldGlow) setNameFieldGlow(false);
                   }}
-                  className="lobby-btn lobby-btn-ghost interactive-press w-14 h-14 md:w-16 md:h-16 min-h-0 p-0 shrink-0 overflow-hidden"
+                  className="lobby-btn lobby-btn-ghost interactive-press w-11 h-11 md:w-12 md:h-12 min-h-0 p-0 shrink-0 overflow-hidden self-center"
                   aria-label="Randomize name"
                   title="Randomize name"
                 >
                   <span className="drop-shadow-lg">
-                    <DiceSVG value={5} size="lg" />
+                    <DiceSVG value={5} size="md" />
                   </span>
                 </button>
               </div>
             </div>
 
             {/* Private game checkbox + Mini tutorial checkbox + New Game */}
-            <div className="space-y-3">
-              <div className="lobby-card flex items-center justify-center gap-4 px-3 py-2.5">
+            <div className="space-y-2">
+              <div className="lobby-card flex items-center justify-center gap-4 px-3 py-1.5">
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
@@ -791,13 +789,15 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
               <button
                 onClick={createGame}
                 disabled={isCreating}
-                className="lobby-btn lobby-btn-primary interactive-press w-full py-3.5 md:py-4 px-5 text-lg md:text-xl font-black"
+                className="lobby-btn lobby-btn-primary interactive-press w-full px-5 text-sm md:text-base font-black"
               >
                 {isCreating ? t("lobby.creating") : t("lobby.createGame")}
               </button>
             </div>
+            </div>
 
-            <div className="flex items-center gap-3">
+            <div className="space-y-2 md:space-y-2.5 min-w-0">
+            <div className="lobby-or-divider flex items-center gap-3">
               <div
                 className="flex-1 h-px"
                 style={{
@@ -830,14 +830,14 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                       joinGame();
                     }
                   }}
-                  className="lobby-input flex-1 min-w-0 w-0 font-mono font-black tracking-[0.35em] text-center uppercase text-lg md:text-xl"
+                  className="lobby-input flex-1 min-w-0 w-0 font-mono font-black tracking-[0.35em] text-center uppercase text-base md:text-lg"
                   placeholder={t("lobby.gameId")}
                   maxLength={3}
                 />
                 <button
                   onClick={joinGame}
                   disabled={isJoining || !gameId.trim()}
-                  className="lobby-btn interactive-press shrink-0 px-4 md:px-6 py-2.5 md:py-3 text-sm md:text-base whitespace-nowrap"
+                  className="lobby-btn interactive-press shrink-0 px-4 md:px-6 text-sm md:text-base whitespace-nowrap self-center"
                 >
                   {isJoining ? t("lobby.joining") : t("lobby.joinGame")}
                 </button>
@@ -847,7 +847,7 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
             {/* Game lobby - at bottom, show 3 by default; if more than 3, "Show more" expands to 8 with scroll */}
             {lobbyGames.length > 0 && (
               <div>
-                <div className="flex items-center gap-2 mb-2">
+                <div className="flex items-center gap-2 mb-1.5">
                   <h3 className="lobby-section-title">{t("lobby.gameLobby")}</h3>
                   <span className="lobby-chip" style={{ color: 'var(--game-highlight)' }}>
                     {lobbyGames.length}
@@ -866,8 +866,8 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                   return (
                     <>
                       <ul
-                        className={`lobby-card p-1.5 space-y-1.5 ${
-                          lobbyExpanded ? "max-h-72 overflow-y-auto chat-scrollbar" : ""
+                        className={`lobby-card p-1 space-y-1 ${
+                          lobbyExpanded ? "max-h-60 overflow-y-auto chat-scrollbar" : ""
                         }`}
                       >
                         {visible.map((g) => (
@@ -875,23 +875,23 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                             <button
                               type="button"
                               onClick={() => handleAutoJoin(g.id)}
-                              className="lobby-list-row interactive-press flex flex-col gap-0.5"
+                              className="lobby-list-row interactive-press flex items-center gap-2"
                             >
-                              <span className="flex items-center justify-between gap-2">
-                                <span className="lobby-code text-base md:text-lg">{g.id}</span>
-                                <span className="lobby-chip" style={{ color: 'var(--game-highlight)' }}>
-                                  {g.players?.length ?? 0}/{g.maxPlayers ?? MAX_PLAYERS_PER_GAME}
-                                </span>
-                              </span>
-                              {(g.players?.length ?? 0) > 0 && (
+                              <span className="lobby-code text-sm md:text-base shrink-0">{g.id}</span>
+                              {(g.players?.length ?? 0) > 0 ? (
                                 <span
-                                  className="text-[10px] md:text-xs truncate"
+                                  className="text-[10px] md:text-[11px] leading-[1.15] truncate flex-1 min-w-0 text-left"
                                   style={{ color: 'var(--game-text-muted)' }}
                                   title={g.players?.map((p) => p.name).join(", ")}
                                 >
                                   {g.players?.map((p) => p.name).join(", ")}
                                 </span>
+                              ) : (
+                                <span className="flex-1 min-w-0" />
                               )}
+                              <span className="lobby-chip shrink-0" style={{ color: 'var(--game-highlight)' }}>
+                                {g.players?.length ?? 0}/{g.maxPlayers ?? MAX_PLAYERS_PER_GAME}
+                              </span>
                             </button>
                           </li>
                         ))}
@@ -900,7 +900,7 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                         <button
                           type="button"
                           onClick={() => setLobbyExpanded((e) => !e)}
-                          className="lobby-btn lobby-btn-ghost interactive-press mt-2 w-full py-2 min-h-0 text-xs"
+                          className="lobby-btn lobby-btn-ghost interactive-press mt-1.5 w-full min-h-0 text-xs"
                         >
                           {lobbyExpanded ? t("lobby.showLess") : t("lobby.showMore")}
                         </button>
@@ -910,9 +910,10 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                 })()}
               </div>
             )}
+            </div>
           </div>
         ) : (
-          <div className="space-y-4 md:space-y-5 relative">
+          <div className={`lobby-joined grid gap-2 md:gap-2.5 relative ${isHost ? 'md:grid-cols-2' : ''}`}>
             {game?.state === "COUNTDOWN" && (
               <div
                 className="fixed inset-0 z-[100] flex items-center justify-center p-4"
@@ -936,20 +937,21 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
               </div>
             )}
 
+            <div className="space-y-2 md:space-y-2.5 min-w-0">
             <div className="text-center">
-              <div className="flex items-end justify-center gap-1 mb-2.5" aria-hidden>
+              <div className="lobby-dice-row flex items-end justify-center gap-1 mb-1" aria-hidden>
                 <span className="-rotate-12">
-                  <DiceSVG value={2} size="sm" />
+                  <DiceSVG value={2} size="xs" />
                 </span>
-                <span className="translate-y-1">
-                  <DiceSVG value={6} size="md" />
+                <span className="translate-y-0.5">
+                  <DiceSVG value={6} size="sm" />
                 </span>
                 <span className="rotate-12">
-                  <DiceSVG value={4} size="sm" />
+                  <DiceSVG value={4} size="xs" />
                 </span>
               </div>
               {!isHost && (
-                <p className="text-xs md:text-sm mb-3 font-semibold" style={{ color: 'var(--game-text-muted)' }}>
+                <p className="text-xs md:text-sm mb-1.5 font-semibold" style={{ color: 'var(--game-text-muted)' }}>
                   {t("lobby.waitingForHostToStart")}
                 </p>
               )}
@@ -969,36 +971,38 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                     }
                     handleCancelNewGame();
                   }}
-                  className="lobby-btn lobby-btn-ghost interactive-press mb-3 w-full py-2.5 px-4 text-sm"
+                  className="lobby-btn lobby-btn-ghost interactive-press mb-1.5 w-full px-4 text-sm"
                 >
                   ← {t("lobby.back")}
                 </button>
               )}
-              <div className="lobby-card p-3 md:p-4 min-w-0 overflow-hidden">
-                <p className="lobby-section-title" style={{ color: 'var(--game-text-muted)' }}>
-                  {t("lobby.gameId")}
-                </p>
-                <p className="lobby-code text-3xl md:text-4xl mt-1 truncate">
-                  {game?.id ?? gameId}
-                </p>
+              <div className="lobby-card p-2 md:p-2.5 min-w-0 overflow-hidden flex items-center justify-between gap-2 text-left">
+                <div className="min-w-0">
+                  <p className="lobby-code-title lobby-section-title" style={{ color: 'var(--game-text-muted)' }}>
+                    {t("lobby.gameId")}
+                  </p>
+                  <p className="lobby-code text-xl md:text-2xl mt-0.5 truncate">
+                    {game?.id ?? gameId}
+                  </p>
+                </div>
                 <div
-                  className="mt-2.5 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs md:text-sm"
+                  className="shrink-0 max-w-[48%] inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs md:text-sm"
                   style={{
                     borderColor: 'color-mix(in srgb, var(--game-border) 85%, var(--game-highlight))',
                     backgroundColor: 'color-mix(in srgb, var(--game-surface-strong) 55%, transparent)',
                     color: 'var(--game-text-muted)',
                   }}
                 >
-                  <span>{t("lobby.youAre")}:</span>
-                  <span className="font-bold" style={{ color: 'var(--game-text)' }}>{playerName}</span>
+                  <span className="truncate">{t("lobby.youAre")}:</span>
+                  <span className="font-bold truncate" style={{ color: 'var(--game-text)' }}>{playerName}</span>
                 </div>
               </div>
             </div>
 
-            <div className="lobby-card p-3 md:p-4">
-              <div className="flex items-center justify-between gap-2 mb-2.5">
+            <div className="lobby-card px-2.5 py-2 md:p-3">
+              <div className="flex items-center justify-between gap-2 mb-1.5">
                 <div className="flex items-center gap-2">
-                  <h3 className="font-black text-base md:text-lg">
+                  <h3 className="font-black text-sm md:text-base">
                     {t("lobby.players")}
                   </h3>
                   <span className="lobby-chip" style={{ color: 'var(--game-highlight)' }}>
@@ -1017,7 +1021,7 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                 )}
               </div>
               {isHost && (
-                <p className="text-[11px] md:text-xs mb-2" style={{ color: 'var(--game-text-muted)' }}>
+                <p className="lobby-drag-hint text-[11px] md:text-xs mb-1" style={{ color: 'var(--game-text-muted)' }}>
                   {t("lobby.dragToReorder")}
                 </p>
               )}
@@ -1050,7 +1054,7 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                       onDragOver={onPlayerDragOver(player.id)}
                       onDrop={onPlayerDrop(player.id)}
                       onDragEnd={onPlayerDragEnd}
-                      className={`lobby-player-row interactive-surface flex items-center p-2 rounded-xl border ${
+                      className={`lobby-player-row interactive-surface flex items-center px-2 py-1 rounded-xl border ${
                         isHost ? "cursor-grab active:cursor-grabbing" : ""
                       } ${isDragging ? "is-dragging" : ""} ${isDragOver ? "is-drag-over" : ""}`}
                       style={{
@@ -1081,7 +1085,7 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                       >
                         {index + 1}
                       </span>
-                      <span className="font-bold text-sm md:text-base flex-1 min-w-0 truncate">
+                      <span className="font-bold text-sm leading-tight flex-1 min-w-0 truncate">
                         {aiBadge ? (
                           <span className="inline-flex items-center gap-1.5 min-w-0 max-w-full">
                             <span className="truncate">{aiBadge.base}</span>
@@ -1119,40 +1123,40 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
               </div>
             </div>
 
+            </div>
+
             {isHost && (
-              <div className="space-y-2.5">
+              <div className="space-y-1.5 min-w-0">
+              <div className="space-y-1.5">
                 <button
                   onClick={copyGameLink}
-                  className="lobby-btn interactive-press w-full py-2.5 md:py-3 px-3 md:px-4 text-sm md:text-base"
+                  className="lobby-btn interactive-press w-full px-3 md:px-4 text-sm md:text-base"
                 >
                   📋 {t("lobby.clickToCopyLink")}
                 </button>
                 <div className="grid grid-cols-3 gap-2">
                   <button
                     onClick={() => addAIPlayer("easy")}
-                    className="lobby-btn lobby-btn-ghost interactive-press min-w-0 py-2.5 px-2 min-h-0 text-[11px] md:text-xs whitespace-nowrap"
+                    className="lobby-btn lobby-btn-ghost interactive-press min-w-0 px-2 min-h-0 text-[11px] md:text-xs whitespace-nowrap"
                     disabled={game.players.length >= (game.maxPlayers ?? MAX_PLAYERS_PER_GAME)}
                   >
                     🎲 Easy AI
                   </button>
                   <button
                     onClick={() => addAIPlayer("medium")}
-                    className="lobby-btn lobby-btn-ghost interactive-press min-w-0 py-2.5 px-2 min-h-0 text-[11px] md:text-xs whitespace-nowrap"
+                    className="lobby-btn lobby-btn-ghost interactive-press min-w-0 px-2 min-h-0 text-[11px] md:text-xs whitespace-nowrap"
                     disabled={game.players.length >= (game.maxPlayers ?? MAX_PLAYERS_PER_GAME)}
                   >
                     🧠 Medium AI
                   </button>
                   <button
                     onClick={() => addAIPlayer("hard")}
-                    className="lobby-btn lobby-btn-ghost interactive-press min-w-0 py-2.5 px-2 min-h-0 text-[11px] md:text-xs whitespace-nowrap"
+                    className="lobby-btn lobby-btn-ghost interactive-press min-w-0 px-2 min-h-0 text-[11px] md:text-xs whitespace-nowrap"
                     disabled={game.players.length >= (game.maxPlayers ?? MAX_PLAYERS_PER_GAME)}
                   >
                     🎯 Hard AI
                   </button>
                 </div>
-                <p className="text-xs text-center" style={{ color: 'var(--game-text-muted)' }}>
-                  ({game.players.length}/{game.maxPlayers ?? MAX_PLAYERS_PER_GAME} players)
-                </p>
                 <button
                   onClick={async () => {
                     try {
@@ -1169,7 +1173,7 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                       );
                     }
                   }}
-                  className="lobby-btn lobby-btn-primary interactive-press w-full py-3.5 md:py-4 px-4 md:px-6 text-lg md:text-xl font-black"
+                  className="lobby-btn lobby-btn-primary interactive-press w-full px-4 md:px-6 text-sm md:text-base font-black"
                   disabled={game.players.length < 2}
                 >
                   {t("lobby.startGame")}
@@ -1180,9 +1184,6 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                   </p>
                 )}
               </div>
-            )}
-
-            {isHost && (
               <button
                 type="button"
                 onClick={async () => {
@@ -1196,16 +1197,17 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                     }
                   }
                 }}
-                className="lobby-btn lobby-btn-danger interactive-press w-full py-2.5 px-4 text-sm"
+                className="lobby-btn lobby-btn-danger interactive-press w-full px-4 text-sm"
               >
                 {t("lobby.cancelGame")}
               </button>
+              </div>
             )}
           </div>
         )}
 
         {error && (
-          <div className="lobby-error mt-3 md:mt-4 text-sm md:text-base">
+          <div className="lobby-error mt-2 text-sm md:text-base">
             ❌ {error}
           </div>
         )}

@@ -79,7 +79,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
     <div
       ref={panelRef}
       className={[
-        "rounded-2xl shadow-2xl z-[9999] p-4",
+        "rounded-2xl shadow-2xl z-[9999] p-3 sm:p-4 max-h-[calc(100dvh-1rem)] overflow-y-auto chat-scrollbar",
         "menu-dropdown",
         mobileCentered
           ? "fixed right-2 bottom-2 w-[min(92vw,22rem)]"

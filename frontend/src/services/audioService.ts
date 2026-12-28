@@ -28,6 +28,9 @@ type NoiseOptions = {
   q?: number;
 };
 
+/** Custom sounds (wav cues + procedural WebAudio SFX) play at 60% of their original volume. */
+const VOLUME_SCALE = 0.6;
+
 class AudioService {
   private sounds: { [key: string]: HTMLAudioElement } = {};
   private isMuted: boolean = false;
@@ -54,13 +57,13 @@ class AudioService {
       };
 
       Object.values(this.sounds).forEach((sound) => {
-        sound.volume = 0.7;
+        sound.volume = 0.7 * VOLUME_SCALE;
         sound.load();
       });
 
-      if (this.sounds.newRound) this.sounds.newRound.volume = 0.3;
-      if (this.sounds.win) this.sounds.win.volume = 0.35;
-      if (this.sounds.yourTurn) this.sounds.yourTurn.volume = 0.5;
+      if (this.sounds.newRound) this.sounds.newRound.volume = 0.3 * VOLUME_SCALE;
+      if (this.sounds.win) this.sounds.win.volume = 0.35 * VOLUME_SCALE;
+      if (this.sounds.yourTurn) this.sounds.yourTurn.volume = 0.5 * VOLUME_SCALE;
 
       this.initialized = true;
     } catch (error) {
@@ -115,7 +118,7 @@ class AudioService {
       try {
         this.ctx = new Ctor();
         this.master = this.ctx.createGain();
-        this.master.gain.value = 0.6;
+        this.master.gain.value = 0.6 * VOLUME_SCALE;
         this.master.connect(this.ctx.destination);
         this.noiseBuffer = this.buildNoiseBuffer(this.ctx);
       } catch {

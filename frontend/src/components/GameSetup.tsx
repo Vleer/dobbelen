@@ -111,24 +111,24 @@ const GameSetup: React.FC<GameSetupProps> = ({ onCreateGame, onMultiplayer, isLo
 
   return (
     <div
-      className="lobby-backdrop flex items-center justify-center min-h-screen select-none px-3 py-5 overflow-auto"
+      className="lobby-backdrop flex items-center justify-center h-full min-h-0 select-none px-2 py-2 overflow-hidden"
       onPointerOver={handleHover}
       onClick={handleClickSound}
     >
-      <div className="lobby-shell p-5 md:p-7 w-full max-w-md md:max-w-lg">
-        <div className="text-center mb-5">
-          <div className="flex items-end justify-center gap-1 mb-2" aria-hidden>
+      <div className="lobby-shell p-4 md:p-5 w-full max-w-md md:max-w-lg max-h-full overflow-y-auto chat-scrollbar">
+        <div className="text-center mb-3">
+          <div className="lobby-dice-row flex items-end justify-center gap-1 mb-1" aria-hidden>
             <span className="-rotate-12 -translate-y-0.5">
-              <DiceSVG value={5} size="sm" />
+              <DiceSVG value={5} size="xs" />
             </span>
-            <span className="translate-y-1">
-              <DiceSVG value={1} size="md" />
+            <span className="translate-y-0.5">
+              <DiceSVG value={1} size="sm" />
             </span>
             <span className="rotate-12 -translate-y-0.5">
-              <DiceSVG value={3} size="sm" />
+              <DiceSVG value={3} size="xs" />
             </span>
           </div>
-          <h1 className="lobby-title text-2xl md:text-4xl leading-tight">
+          <h1 className="lobby-title text-xl md:text-3xl leading-tight">
             Liar&apos;s Dice - Endurance Round
           </h1>
           <div
@@ -140,7 +140,7 @@ const GameSetup: React.FC<GameSetupProps> = ({ onCreateGame, onMultiplayer, isLo
           />
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-3">
           {/* Username Input */}
           <div className="space-y-1.5">
             <label className="lobby-section-title block">
@@ -246,7 +246,7 @@ const GameSetup: React.FC<GameSetupProps> = ({ onCreateGame, onMultiplayer, isLo
           <button
             type="submit"
             disabled={playerNames.length < 1 || isLoading || !username.trim()}
-            className="lobby-btn lobby-btn-primary interactive-press w-full py-3 px-4 text-base md:text-lg font-black"
+            className="lobby-btn lobby-btn-primary interactive-press w-full py-2.5 px-4 text-base md:text-lg font-black"
           >
             {isLoading ? 'Creating Game...' : 'Start AI Game'}
           </button>
@@ -257,7 +257,7 @@ const GameSetup: React.FC<GameSetupProps> = ({ onCreateGame, onMultiplayer, isLo
           <p>Take turns bidding, doubting, or calling spot-on!</p>
         </div>
 
-        <div className="mt-5 pt-4 border-t" style={{ borderColor: 'var(--game-border)' }}>
+        <div className="mt-3 pt-3 border-t" style={{ borderColor: 'var(--game-border)' }}>
           <button
             onClick={onMultiplayer}
             className="lobby-btn interactive-press w-full py-3 px-4 text-base md:text-lg font-black"

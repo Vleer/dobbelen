@@ -166,8 +166,8 @@ const MiniTutorial: React.FC<MiniTutorialProps> = ({ game, localPlayerId, onDism
   }
 
   const panelClass = isMobile
-    ? 'fixed bottom-32 left-3 right-3 z-[9980] rounded-2xl shadow-2xl border-2 p-4'
-    : 'fixed bottom-8 left-8 z-[9980] w-80 rounded-2xl shadow-2xl border-2 p-4';
+    ? 'fixed bottom-32 left-3 right-3 z-[9980] rounded-2xl shadow-2xl border-2 p-3.5 max-h-[calc(100dvh-9.5rem)] overflow-y-auto chat-scrollbar'
+    : 'fixed bottom-8 left-8 z-[9980] w-80 max-w-[calc(100vw-2rem)] rounded-2xl shadow-2xl border-2 p-4 max-h-[calc(100dvh-2rem)] overflow-y-auto chat-scrollbar';
 
   return (
     <div

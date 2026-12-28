@@ -1645,7 +1645,7 @@ const HistoryPanel: React.FC<HistoryPanelProps> = ({
     <div
       ref={panelRef}
       onPointerDown={onPointerDown}
-      className={`rounded-2xl border-2 w-[calc(100vw-0.5rem)] md:w-[420px] max-h-[80vh] flex flex-col overflow-hidden select-none ${
+      className={`rounded-2xl border-2 w-[calc(100vw-1rem)] max-w-[calc(100vw-1rem)] md:w-[420px] max-h-[calc(100dvh-5.5rem)] flex flex-col overflow-hidden select-none ${
         dragging ? 'cursor-grabbing' : 'cursor-grab'
       } ${dragPosition ? 'fixed z-40' : 'relative'}`}
       style={{

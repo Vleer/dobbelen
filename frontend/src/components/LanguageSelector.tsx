@@ -77,7 +77,7 @@ const LanguageSelector: React.FC<LanguageSelectorProps> = ({
           />
           
           {/* Dropdown: always opens BELOW the button, right-aligned (bottom-right) — never flips up or centres */}
-          <div className={`absolute right-0 top-full bottom-auto origin-top-right mt-2 ${compact ? 'w-44' : 'w-48'} rounded-xl shadow-2xl z-20 menu-dropdown lang-dropdown`}>
+          <div className={`absolute right-0 top-full bottom-auto origin-top-right mt-2 ${compact ? 'w-44' : 'w-48'} max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-6rem)] overflow-y-auto chat-scrollbar rounded-xl shadow-2xl z-20 menu-dropdown lang-dropdown`}>
             {availableLanguages.map((language) => (
               <button
                 key={language.code}

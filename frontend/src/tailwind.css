@@ -10,6 +10,12 @@ html, body {
   -webkit-text-size-adjust: 100%;
 }
 
+/* Full-height chain so lobby/game screens can fit the viewport exactly
+   (100% tracks the visible viewport, unlike 100vh) and scroll internally. */
+#root {
+  height: 100%;
+}
+
 body {
   padding-top: env(safe-area-inset-top);
   padding-right: env(safe-area-inset-right);
@@ -786,7 +792,7 @@ html.theme-white {
 .lobby-player-list {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.35rem;
 }
 
 .lobby-player-row {
@@ -1097,6 +1103,7 @@ html.theme-white {
   font-size: 0.68rem;
   font-weight: 800;
   letter-spacing: 0.16em;
+  line-height: 1.1;
   text-transform: uppercase;
   color: var(--lobby-yellow);
 }
@@ -1105,7 +1112,7 @@ html.theme-white {
   width: 100%;
   border: 1.5px solid color-mix(in srgb, var(--game-border) 78%, #5b4323 22%);
   border-radius: 0.85rem;
-  padding: 0.65rem 0.9rem;
+  padding: 0.45rem 0.8rem;
   color: var(--game-text);
   background: linear-gradient(
     180deg,
@@ -1141,8 +1148,8 @@ html.theme-white {
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
-  min-height: 42px;
-  padding: 0.65rem 1rem;
+  min-height: 38px;
+  padding: 0.4rem 1rem;
   border-radius: 0.95rem;
   border: 1.5px solid color-mix(in srgb, var(--game-border-strong) 66%, #7a5520 34%);
   color: var(--lobby-yellow-bright);
@@ -1279,7 +1286,7 @@ html.theme-white {
   text-align: left;
   border: 1px solid transparent;
   border-radius: 0.85rem;
-  padding: 0.55rem 0.7rem;
+  padding: 0.35rem 0.6rem;
   color: var(--game-text);
   background: color-mix(in srgb, var(--game-surface-strong) 44%, #2a1a0c 10%);
   transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
@@ -1310,6 +1317,78 @@ html.theme-white {
   background-clip: text;
   color: transparent;
   filter: drop-shadow(0 6px 18px color-mix(in srgb, var(--lobby-yellow) 32%, transparent));
+}
+
+/* Short viewports (small phones, landscape, short windows): drop the decorative
+   dice row in lobby headers so the screen fits without scrolling. */
+@media (max-height: 700px) {
+  .lobby-dice-row {
+    display: none !important;
+  }
+  .lobby-code-title {
+    display: none !important;
+  }
+  .lobby-joined {
+    gap: 0.35rem;
+  }
+}
+
+@media (max-height: 760px) {
+  .lobby-drag-hint {
+    display: none !important;
+  }
+}
+
+/* Short screens: tighten shell/card/button padding and player rows. */
+@media (max-height: 48rem) {
+  .lobby-shell {
+    padding: 0.5rem 0.65rem 0.45rem;
+  }
+  .lobby-card {
+    padding: 0.4rem 0.55rem;
+  }
+  .lobby-btn {
+    padding-top: 0.3rem;
+    padding-bottom: 0.3rem;
+  }
+  .lobby-player-row {
+    padding-top: 0.2rem;
+    padding-bottom: 0.2rem;
+  }
+  .lobby-player-list {
+    gap: 0.2rem;
+  }
+}
+
+/* Short + wide (landscape phones, short desktop windows): split the main lobby
+   into two columns so it fits without scrolling. */
+@media (min-width: 40rem) and (max-height: 44rem) {
+  .lobby-main {
+    grid-template-columns: 1fr 1fr;
+  }
+  .lobby-joined {
+    grid-template-columns: 1fr 1fr;
+  }
+  .lobby-player-list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .lobby-list-row {
+    padding: 0.25rem 0.5rem;
+  }
+  .lobby-input {
+    padding-top: 0.35rem;
+    padding-bottom: 0.35rem;
+  }
+  .lobby-or-divider {
+    display: none !important;
+  }
+  .lobby-shell {
+    padding: 0.6rem 0.75rem;
+  }
+  .lobby-title {
+    font-size: 1.2rem;
+  }
 }
 
 /* Warmer hover notes inside lobby/start sheets */

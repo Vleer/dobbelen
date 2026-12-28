@@ -240,7 +240,7 @@ const StatisticsDisplay: React.FC<StatisticsDisplayProps> = ({ isOpen, onClose }
   );
 
   const renderHistoryTab = () => (
-    <div className="space-y-4 max-h-96 overflow-y-auto">
+    <div className="space-y-3">
       <h4 className="text-lg font-bold text-amber-200">{t('statistics.recentBids')}</h4>
       <div className="space-y-2">
         {statistics.bidHistory.slice(-10).reverse().map((bid, index) => (
@@ -283,11 +283,11 @@ const StatisticsDisplay: React.FC<StatisticsDisplayProps> = ({ isOpen, onClose }
   );
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-      <div 
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-2">
+      <div
         ref={containerRef}
         onMouseDown={handleMouseDown}
-        className="bg-amber-900 border-4 border-amber-700 rounded-3xl p-6 w-full max-w-4xl max-h-[90vh] overflow-hidden select-none"
+        className="bg-amber-900 border-4 border-amber-700 rounded-3xl p-4 md:p-5 w-full max-w-[min(56rem,calc(100vw-1rem))] max-h-[calc(100dvh-1rem)] overflow-hidden select-none flex flex-col"
         style={{
           position: 'absolute',
           left: position.x || '50%',
@@ -297,7 +297,7 @@ const StatisticsDisplay: React.FC<StatisticsDisplayProps> = ({ isOpen, onClose }
         }}
       >
         {/* Header - Draggable Area */}
-        <div className="flex justify-between items-center mb-6 drag-handle cursor-grab hover:cursor-grab active:cursor-grabbing">
+        <div className="flex justify-between items-center mb-3 drag-handle cursor-grab hover:cursor-grab active:cursor-grabbing shrink-0">
           <div className="flex items-center space-x-3 pointer-events-none">
             <div className="text-amber-400">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
@@ -305,7 +305,7 @@ const StatisticsDisplay: React.FC<StatisticsDisplayProps> = ({ isOpen, onClose }
                 <path d="M4 3h16v2H4V3zm0 15h16v2H4v-2z"/>
               </svg>
             </div>
-            <h2 className="text-3xl font-bold text-amber-200">{t('statistics.title')}</h2>
+            <h2 className="text-xl md:text-2xl font-bold text-amber-200">{t('statistics.title')}</h2>
           </div>
           <div className="flex space-x-2 pointer-events-auto">
             <button
@@ -326,7 +326,7 @@ const StatisticsDisplay: React.FC<StatisticsDisplayProps> = ({ isOpen, onClose }
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex space-x-1 mb-6 bg-amber-800 rounded-lg p-1 pointer-events-auto">
+        <div className="flex space-x-1 mb-3 bg-amber-800 rounded-lg p-1 pointer-events-auto shrink-0 overflow-x-auto">
           {[
             { key: 'overview', label: t('statistics.overview') },
             { key: 'bidding', label: t('statistics.bidding') },
@@ -348,7 +348,7 @@ const StatisticsDisplay: React.FC<StatisticsDisplayProps> = ({ isOpen, onClose }
         </div>
 
         {/* Content */}
-        <div className="overflow-y-auto max-h-96 pointer-events-auto">
+        <div className="overflow-y-auto flex-1 min-h-0 pointer-events-auto chat-scrollbar">
           {activeTab === 'overview' && renderOverviewTab()}
           {activeTab === 'bidding' && renderBiddingTab()}
           {activeTab === 'patterns' && renderPatternsTab()}

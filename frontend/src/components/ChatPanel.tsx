@@ -463,12 +463,12 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
           borderColor: 'var(--game-border-strong)',
           maxHeight:
             variant === 'popover'
-              ? 'min(19rem, 55vh)'
+              ? 'min(19rem, 55dvh)'
               : variant === 'inline'
-                ? '80vh'
+                ? '80dvh'
                 : isMobile
-                  ? '60vh'
-                  : '70vh',
+                  ? '60dvh'
+                  : '70dvh',
           boxShadow:
             variant === 'popover'
               ? '0 14px 30px rgba(0, 0, 0, 0.45), 0 0 0 1px color-mix(in srgb, var(--game-highlight) 30%, transparent), inset 0 1px 0 color-mix(in srgb, var(--game-highlight) 45%, transparent)'

@@ -1024,7 +1024,7 @@ const GameTable: React.FC<GameTableProps> = ({
   return (
     <div
       ref={tableRef}
-      className="game-table relative w-full h-screen overflow-hidden select-none text-[#f7f3e8]"
+      className="game-table relative w-full h-full overflow-hidden select-none text-[#f7f3e8]"
       style={{ backgroundColor: 'var(--felt-bg)' }}
       onPointerDown={(e) => {
         const target = e.target as HTMLElement | null;
@@ -1234,7 +1234,7 @@ const GameTable: React.FC<GameTableProps> = ({
 
         {/* History panel - desktop */}
         {!useMobileLayout && isHistoryOpen && (
-          <div className="mt-1 md:mt-2 hidden lg:flex absolute top-36 right-4 z-40 items-start justify-end gap-3">
+          <div className="hidden lg:flex absolute top-20 right-3 z-40 items-start justify-end gap-3">
             {isHistoryOpen && (
               <div ref={historyPanelRef}>
                 <HistoryPanel
@@ -1267,7 +1267,7 @@ const GameTable: React.FC<GameTableProps> = ({
       {showLeaveConfirm && (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2 md:p-4 bg-black/50">
           <div
-            className="border-2 rounded-xl px-4 py-3 md:px-6 md:py-5 shadow-2xl min-w-[240px] max-w-md"
+            className="border-2 rounded-xl px-4 py-3 md:px-6 md:py-5 shadow-2xl min-w-[240px] max-w-md max-h-[calc(100dvh-1rem)] overflow-y-auto"
             style={{ backgroundColor: 'var(--game-surface)', borderColor: 'var(--game-border-strong)' }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -1315,7 +1315,7 @@ const GameTable: React.FC<GameTableProps> = ({
       {showEndGameConfirm && (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center" style={{ backgroundColor: 'rgba(0,0,0,0.7)' }}>
           <div
-            className="border-2 rounded-2xl px-6 py-5 md:px-8 md:py-6 shadow-2xl max-w-sm w-full mx-4"
+            className="border-2 rounded-2xl px-5 py-4 md:px-7 md:py-5 shadow-2xl max-w-sm w-full mx-2 max-h-[calc(100dvh-1rem)] overflow-y-auto"
             style={{ backgroundColor: 'var(--game-surface)', borderColor: 'var(--game-border-strong)' }}
           >
             <h2 className="text-lg md:text-xl font-bold mb-2 text-center" style={{ color: 'var(--game-accent-text)' }}>

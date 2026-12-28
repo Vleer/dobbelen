@@ -239,14 +239,14 @@ function App() {
       <StatisticsProvider>
         <SettingsProvider>
           <div
-            className={`min-h-screen relative ${appState === 'lobby' ? 'lobby-backdrop' : ''}`}
+            className={`h-full relative overflow-hidden flex flex-col ${appState === 'lobby' ? 'lobby-backdrop' : ''}`}
             style={{ backgroundColor: 'var(--felt-bg)' }}
             onPointerOver={appState === 'lobby' ? handleLobbyHover : undefined}
             onClick={appState === 'lobby' ? handleLobbyClickSound : undefined}
           >
             {/* Language Selector + Settings - Only show in lobby */}
             {appState === 'lobby' && (
-              <div className="absolute top-0 left-0 right-0 z-50 pl-2 pr-11 pt-1.5 pb-1 md:pl-3 md:pr-3 md:pt-2 md:pb-1.5">
+              <div className="relative z-50 shrink-0 pl-2 pr-11 pt-1.5 pb-1 md:pl-3 md:pr-3 md:pt-2 md:pb-1.5">
                 <a
                   href={kacenkaUrl}
                   target={isNativePlatform ? '_blank' : undefined}
