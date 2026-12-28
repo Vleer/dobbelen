@@ -899,6 +899,9 @@ export class TableScene {
     const desktop = W >= 1024;
     const compactLandscape = !desktop && W > H && H < 560;
     const localPlayer = game.players.find((pl) => pl.id === localId) || null;
+    // Slow simulate speeds (2s/5s per move) are watchable in real time:
+    // bid/results stay visible there, condensed; fast speeds skip them.
+    const simulateSlow = !!game.simulate && (game.simulateMsPerMove ?? 0) >= 2000;
     const showAll = showAllFor(game);
     const roundEnded = showAll || !!game.gameWinner;
     const localIsCurrent = game.currentPlayerId === localId;
@@ -1114,7 +1117,11 @@ export class TableScene {
     const bidder = currentBidFromActive
       ? game.players.find((pl) => pl.id === currentBidFromActive.playerId)
       : undefined;
-    const bidMaxW = desktop ? Math.min(560, W * 0.42) : Math.min(W - 20, 420);
+    const bidMaxW = game.simulate
+      ? Math.min(300, W * 0.6)
+      : desktop
+        ? Math.min(560, W * 0.42)
+        : Math.min(W - 20, 420);
     this.bidView.updateState({
       palette: p,
       bid: currentBidFromActive,
@@ -1231,7 +1238,10 @@ export class TableScene {
           const b = pod.getVisualBoundsForRows(1);
           maxTotalH = Math.max(maxTotalH, b.bottom - b.top);
         }
-        const fitScale = Math.min(1, cellH / Math.max(1, maxTotalH), cellW / Math.max(1, cardW));
+        // Simulated games shrink the pods a bit so pods + bid + stats fit.
+        const fitScale =
+          Math.min(1, cellH / Math.max(1, maxTotalH), cellW / Math.max(1, cardW)) *
+          (game.simulate ? 0.8 : 1);
         // Bot game: rows are packed at the top using the pods' visual height
         // (card + score track), instead of spreading over the whole region.
         const visualH = maxTotalH * fitScale;
@@ -1289,16 +1299,20 @@ export class TableScene {
 
     // Result panel: keep a comfortable margin below the top bar and around the
     // viewport edges, while still allowing it to overlay the table/pods.
-    // Simulate mode: pods at the top still reveal their dice, but the
-    // big result card would just flash over the stats — skip it there.
-    const resultVisible = !!game.showAllDice && !game.gameWinner && !game.simulate;
+    // Simulate mode: the big result card would just flash over the stats
+    // at fast speeds — skip it there. At slow speeds it shows, condensed,
+    // in the gap between the pods/bid and the stats dock.
+    const resultVisible =
+      !!game.showAllDice && !game.gameWinner && (!game.simulate || simulateSlow);
     // Bot games: the result panel starts below the bot pods so their
     // scores (token tracks) are never covered by it.
     const resultTop = Math.max(
       topInset + (compactLandscape ? 10 : 14),
       isBotGame ? botPodsBottom + 10 : 0
     );
-    const resultBottom = H - (desktop ? 28 : compactLandscape ? 14 : 20);
+    const resultBottom = game.simulate
+      ? Math.max(resultTop + 60, H * 0.38)
+      : H - (desktop ? 28 : compactLandscape ? 14 : 20);
     const resultMaxW = desktop ? Math.min(900, W - 80) : W - 24;
     const resultMaxH = Math.max(1, resultBottom - resultTop - 4);
     if (resultVisible) {
@@ -1307,7 +1321,7 @@ export class TableScene {
         localPlayerId: localId,
         palette: p,
         t,
-        compact: !desktop,
+        compact: !desktop || !!game.simulate,
         maxWidth: resultMaxW,
         maxHeight: resultMaxH,
       });

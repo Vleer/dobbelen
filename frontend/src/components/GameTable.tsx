@@ -107,6 +107,14 @@ const GameTable: React.FC<GameTableProps> = ({
   const [previousGameWinner, setPreviousGameWinner] = useState<string>('');
   const [hasPlayedGameStart, setHasPlayedGameStart] = useState(false);
   const [previousBidKey, setPreviousBidKey] = useState<string>('');
+  // Simulate-mode animation toggle: off by default at fast speeds, on at
+  // the slowest (2s/5s per move) where rolling dice is watchable.
+  const [simulateAnimEnabled, setSimulateAnimEnabled] = useState(false);
+  useEffect(() => {
+    if (game?.simulate) {
+      setSimulateAnimEnabled((game.simulateMsPerMove ?? 0) >= 2000);
+    }
+  }, [game?.id, game?.simulate, game?.simulateMsPerMove]);
   const [showMatchpoint, setShowMatchpoint] = useState(false);
   const [matchpointPlayerId, setMatchpointPlayerId] = useState<string>('');
   const [matchpointMode, setMatchpointMode] = useState<'single' | 'overtime'>('single');
@@ -1117,7 +1125,7 @@ const GameTable: React.FC<GameTableProps> = ({
         game={game}
         localPlayerId={localPlayerId}
         t={t}
-        animationsEnabled={animationsEnabled}
+        animationsEnabled={game.simulate ? simulateAnimEnabled : animationsEnabled}
         disabled={isLoading || bettingDisabled || actionPending ||
           (game.spectators ?? []).some((s) => s.id === localPlayerId)}
         showBidDisplay={showBidDisplay}
@@ -1142,7 +1150,12 @@ const GameTable: React.FC<GameTableProps> = ({
 
       {/* Live statistics dock for spectated bot games (bottom, scrollable) */}
       {!!game.botGame && isSpectatorViewer && (
-        <BotGameStatsPanel game={game} localPlayerId={localPlayerId} />
+        <BotGameStatsPanel
+          game={game}
+          localPlayerId={localPlayerId}
+          animationsEnabled={simulateAnimEnabled}
+          onToggleAnimations={() => setSimulateAnimEnabled((v) => !v)}
+        />
       )}
 
       {/* Error Display - Only show critical errors, not WebSocket warnings */}

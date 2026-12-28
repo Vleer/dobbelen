@@ -228,5 +228,6 @@
   "botStats.gamesWon": "Games won",
   "lobby.simulateGames": "Number of games",
   "botStats.pause": "Pause",
-  "botStats.resume": "Resume"
+  "botStats.resume": "Resume",
+  "botStats.animation": "Animation"
 }

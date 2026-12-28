@@ -234,5 +234,6 @@
   "botStats.gamesWon": "Gewonnen spellen",
   "lobby.simulateGames": "Aantal spellen",
   "botStats.pause": "Pauze",
-  "botStats.resume": "Hervatten"
+  "botStats.resume": "Hervatten",
+  "botStats.animation": "Animatie"
 }

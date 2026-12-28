@@ -13,6 +13,8 @@ import { getPlayerColorFromString } from '../utils/playerColors';
 interface BotGameStatsPanelProps {
   game: Game;
   localPlayerId: string;
+  animationsEnabled: boolean;
+  onToggleAnimations: () => void;
 }
 
 const formatElapsed = (ms: number): string => {
@@ -28,7 +30,12 @@ const formatElapsed = (ms: number): string => {
  * update) from the per-game stats store, which accumulates across
  * simulated restarts because the game id stays the same.
  */
-const BotGameStatsPanel: React.FC<BotGameStatsPanelProps> = ({ game, localPlayerId }) => {
+const BotGameStatsPanel: React.FC<BotGameStatsPanelProps> = ({
+  game,
+  localPlayerId,
+  animationsEnabled,
+  onToggleAnimations,
+}) => {
   const { t } = useLanguage();
   const [tick, setTick] = useState(0);
 
@@ -211,6 +218,17 @@ const BotGameStatsPanel: React.FC<BotGameStatsPanelProps> = ({ game, localPlayer
               className="lobby-btn lobby-btn-ghost interactive-press px-2.5 py-1 min-h-0 text-[11px] font-extrabold shrink-0"
             >
               {game.simulationPaused ? `▶ ${t('botStats.resume')}` : `⏸ ${t('botStats.pause')}`}
+            </button>
+          )}
+          {game.simulate && (
+            <button
+              type="button"
+              onClick={onToggleAnimations}
+              aria-pressed={animationsEnabled}
+              title={t('botStats.animation')}
+              className="lobby-btn lobby-btn-ghost interactive-press px-2.5 py-1 min-h-0 text-[11px] font-extrabold shrink-0"
+            >
+              {animationsEnabled ? '🎞️' : '⏹️'} {t('botStats.animation')}
             </button>
           )}
           <span className="text-[11px] tabular-nums" style={{ color: 'var(--game-text-muted)' }}>
