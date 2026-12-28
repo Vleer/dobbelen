@@ -202,5 +202,6 @@
   "modes.help": "How this mode works",
   "game.result.losesDie": "{{playerName}} loses a die 🎲−1",
   "game.result.outOfDice": "{{playerName}} is out of dice!",
-  "lobby.addAi": "Add AI"
+  "lobby.addAi": "Add AI",
+  "modes.oefaLocked": "OefaBot needs Classic Dobbelen with 3 dice — remove it to change mode or dice."
 }

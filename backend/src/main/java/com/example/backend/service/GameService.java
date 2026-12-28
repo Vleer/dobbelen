@@ -66,6 +66,9 @@ public class GameService {
     @Autowired
     private HardAIService hardAIService;
 
+    @Autowired
+    private OefaBotService oefaBotService = new OefaBotService();
+
     /**
      * On startup, clear all in-memory games.
      * This ensures that when a new version of the application is published,
@@ -182,6 +185,9 @@ public class GameService {
         easyAIService.clearGame(gameId);
         mediumAIService.clearGame(gameId);
         hardAIService.clearGame(gameId);
+        if (oefaBotService != null) {
+            oefaBotService.clearGame(gameId);
+        }
     }
 
     /** Validate a player name: AI players have prefixed names; human players are alphanumeric, max 12 chars. */
@@ -196,6 +202,14 @@ public class GameService {
         }
         if (name.length() > MAX_PLAYER_NAME_LENGTH) {
             throw new IllegalArgumentException("Player name too long: " + name);
+        }
+    }
+
+    /** OefaBot's strategy was solved for Classic Dobbelen with 3 dice — nowhere else. */
+    private static void assertOefaEligible(GameMode mode, int diceCount, boolean hasOefa) {
+        if (hasOefa && !(mode == GameMode.CLASSIC && diceCount == 3)) {
+            throw new IllegalArgumentException(
+                    "OefaBot is only available in Classic Dobbelen with 3 dice per player");
         }
     }
 
@@ -222,6 +236,9 @@ public class GameService {
             System.out.println("Creating player " + name + " with color " + color + " (AI: " + aiType + ")");
             players.add(new Player(name, color, aiType));
         }
+
+        assertOefaEligible(mode, diceCount,
+                players.stream().anyMatch(p -> OefaBotService.AI_TYPE.equals(p.getAiType())));
 
         Game game = new Game(players);
         game.setGameMode(mode);
@@ -261,6 +278,9 @@ public class GameService {
                     " (AI: " + info.isAI() + ", type: " + info.getAiType() + ")");
             players.add(new Player(info.getName(), color, info.getAiType()));
         }
+
+        assertOefaEligible(mode, diceCount,
+                players.stream().anyMatch(p -> OefaBotService.AI_TYPE.equals(p.getAiType())));
 
         Game game = new Game(players);
         game.setGameMode(mode);
@@ -821,6 +841,9 @@ public class GameService {
         if (!game.isHost(requestingPlayerId)) {
             throw new IllegalArgumentException("Only the host can change game settings");
         }
+        // OefaBot only exists in Classic + 3 dice: don't strand it by retuning the lobby.
+        assertOefaEligible(gameMode, startingDiceCount,
+                game.getPlayers().stream().anyMatch(p -> OefaBotService.AI_TYPE.equals(p.getAiType())));
         game.setGameMode(gameMode);
         game.setStartingDiceCount(startingDiceCount);
         for (Player player : game.getPlayers()) {
@@ -908,6 +931,8 @@ public class GameService {
 
         String color = getNextColor(game);
         String aiType = resolveAiTypeFromName(playerName);
+        assertOefaEligible(game.getGameMode(), game.getStartingDiceCount(),
+                OefaBotService.AI_TYPE.equals(aiType));
         System.out.println("Assigning color " + color + " to player " + playerName + " (AI: " + aiType + ")");
 
         Player player = new Player(playerName, color, aiType);
@@ -1592,10 +1617,11 @@ public class GameService {
                     ") in game " + gameId);
 
             // Check if AI can act (use appropriate service based on AI type)
-            String aiType = currentPlayer.getAiType();
+            String aiType = effectiveAiType(game, currentPlayer);
             boolean canAct = switch (aiType != null ? aiType : "") {
                 case "HARD_AI" -> hardAIService.canAIAct(gameId, game.getRoundNumber(), currentPlayer.getId());
                 case "MEDIUM_AI" -> mediumAIService.canAIAct(gameId, game.getRoundNumber(), currentPlayer.getId());
+                case "OEFA_BOT" -> oefaBotService.canAIAct(gameId, game.getRoundNumber(), currentPlayer.getId());
                 default -> easyAIService.canAIAct(gameId, game.getRoundNumber(), currentPlayer.getId());
             };
 
@@ -1608,6 +1634,7 @@ public class GameService {
             boolean canActAfterRound = switch (aiType != null ? aiType : "") {
                 case "HARD_AI" -> hardAIService.canActAfterRoundEnd(gameId, game.isShowAllDice());
                 case "MEDIUM_AI" -> mediumAIService.canActAfterRoundEnd(gameId, game.isShowAllDice());
+                case "OEFA_BOT" -> oefaBotService.canActAfterRoundEnd(gameId, game.isShowAllDice());
                 default -> easyAIService.canActAfterRoundEnd(gameId, game.isShowAllDice());
             };
 
@@ -1643,15 +1670,19 @@ public class GameService {
         }
     }
 
-    /** Easy: "AI ", Medium: "🧠AI ", Hard: "🎯AI " */
+    /** Easy: "AI ", Medium: "🧠AI ", Hard: "🎯AI ", OefaBot: "OefaBot" (exact bot name). */
     static boolean isAiPlayerName(String name) {
-        return name != null && (name.startsWith("AI ") || name.startsWith("🧠AI ") || name.startsWith("🎯AI "));
+        return name != null && (name.startsWith("AI ") || name.startsWith("🧠AI ") || name.startsWith("🎯AI ")
+                || name.startsWith("OefaBot"));
     }
 
     /** Resolve AI type from name prefix. Hard checked before Easy since both could match poorly. */
     static String resolveAiTypeFromName(String name) {
         if (name == null) {
             return null;
+        }
+        if (name.startsWith("OefaBot")) {
+            return OefaBotService.AI_TYPE;
         }
         if (name.startsWith("🎯AI ")) {
             return "HARD_AI";
@@ -1666,6 +1697,9 @@ public class GameService {
     }
 
     private static String aiTypeLabel(String aiType) {
+        if (OefaBotService.AI_TYPE.equals(aiType)) {
+            return "OefaBot";
+        }
         if ("HARD_AI".equals(aiType)) {
             return "Hard";
         }
@@ -1676,11 +1710,22 @@ public class GameService {
     }
 
     /**
-     * Execute an AI player's turn
+     * OefaBot only plays in its home configuration (Classic, 3 dice); if a
+     * game somehow holds one elsewhere (e.g. settings changed around it),
+     * it falls back to the Medium brain rather than the 3×3 table.
      */
+    private static String effectiveAiType(Game game, Player player) {
+        String aiType = player.getAiType();
+        if (OefaBotService.AI_TYPE.equals(aiType) && !OefaBotService.isEligible(game)) {
+            return "MEDIUM_AI";
+        }
+        return aiType;
+    }
+
+    /** Execute an AI player's turn. */
     private void executeAITurn(Game game, Player aiPlayer) {
         String gameId = game.getId();
-        String aiType = aiPlayer.getAiType();
+        String aiType = effectiveAiType(game, aiPlayer);
         String label = aiTypeLabel(aiType);
 
         System.out.println("🤖 " + label + " AI " + aiPlayer.getName() + " is thinking...");
@@ -1689,6 +1734,7 @@ public class GameService {
         switch (aiType != null ? aiType : "") {
             case "HARD_AI" -> hardAIService.markAIAction(gameId, game.getRoundNumber(), aiPlayer.getId());
             case "MEDIUM_AI" -> mediumAIService.markAIAction(gameId, game.getRoundNumber(), aiPlayer.getId());
+            case "OEFA_BOT" -> oefaBotService.markAIAction(gameId, game.getRoundNumber(), aiPlayer.getId());
             default -> easyAIService.markAIAction(gameId, game.getRoundNumber(), aiPlayer.getId());
         }
 
@@ -1700,6 +1746,7 @@ public class GameService {
             long thinkingDelay = switch (aiType != null ? aiType : "") {
                 case "HARD_AI" -> hardAIService.getThinkingDelay(isFirstTurn);
                 case "MEDIUM_AI" -> mediumAIService.getThinkingDelay(isFirstTurn);
+                case "OEFA_BOT" -> oefaBotService.getThinkingDelay(isFirstTurn);
                 default -> easyAIService.getThinkingDelay(isFirstTurn);
             };
 
@@ -1714,7 +1761,12 @@ public class GameService {
             Integer quantity = null;
             Integer faceValue = null;
 
-            if ("HARD_AI".equals(aiType)) {
+            if ("OEFA_BOT".equals(aiType)) {
+                OefaBotService.AIAction action = oefaBotService.generateAction(game, aiPlayer);
+                actionType = action.getAction();
+                quantity = action.getQuantity();
+                faceValue = action.getFaceValue();
+            } else if ("HARD_AI".equals(aiType)) {
                 HardAIService.AIAction action = hardAIService.generateOptimalAction(game, aiPlayer);
                 actionType = action.getAction();
                 quantity = action.getQuantity();

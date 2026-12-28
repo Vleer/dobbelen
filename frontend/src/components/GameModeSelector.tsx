@@ -114,6 +114,9 @@ const GameModeSelector: React.FC<GameModeSelectorProps> = ({
   const { t } = useLanguage();
   const [hoverHelp, setHoverHelp] = useState<GameMode | null>(null);
   const [pinnedHelp, setPinnedHelp] = useState<GameMode | null>(null);
+  // Set when the ? is tapped closed while still hovered, so the hover alone
+  // does not immediately reopen it; cleared on mouse leave.
+  const [hoverSuppressed, setHoverSuppressed] = useState<GameMode | null>(null);
 
   const modes: { id: GameMode; titleKey: string; subKey: string; helpKey: string }[] = [
     { id: 'CLASSIC', titleKey: 'modes.classic', subKey: 'modes.classicSub', helpKey: 'modes.classicHelp' },
@@ -128,18 +131,21 @@ const GameModeSelector: React.FC<GameModeSelectorProps> = ({
         <div className="space-y-1.5">
           {modes.map((option) => {
             const isActive = gameMode === option.id;
-            const helpOpen = hoverHelp === option.id || pinnedHelp === option.id;
+            const helpOpen =
+              pinnedHelp === option.id ||
+              (hoverHelp === option.id && hoverSuppressed !== option.id);
             return (
-              <div
-                key={option.id}
-                className="relative flex items-stretch gap-1.5"
-                onMouseEnter={() => setHoverHelp(option.id)}
-                onMouseLeave={() => setHoverHelp((h) => (h === option.id ? null : h))}
-              >
+              <div key={option.id} className="relative flex items-stretch gap-1.5">
                 <button
                   type="button"
                   disabled={disabled}
-                  onClick={() => onGameModeChange?.(option.id)}
+                  onClick={() => {
+                    // Selecting a mode closes any open explanation.
+                    setPinnedHelp(null);
+                    setHoverHelp(null);
+                    setHoverSuppressed(null);
+                    onGameModeChange?.(option.id);
+                  }}
                   aria-pressed={isActive}
                   className={`lobby-option interactive-press flex-1 min-w-0 px-3 py-2 text-left ${
                     isActive ? 'is-active' : ''
@@ -155,7 +161,22 @@ const GameModeSelector: React.FC<GameModeSelectorProps> = ({
                   type="button"
                   aria-label={`${t('modes.help')}: ${t(option.titleKey)}`}
                   aria-expanded={helpOpen}
-                  onClick={() => setPinnedHelp((p) => (p === option.id ? null : option.id))}
+                  onMouseEnter={() => setHoverHelp(option.id)}
+                  onMouseLeave={() => {
+                    setHoverHelp((h) => (h === option.id ? null : h));
+                    setHoverSuppressed((s) => (s === option.id ? null : s));
+                  }}
+                  onClick={() => {
+                    // Tap/hover only: first tap pins it open, second tap closes
+                    // it (and stays closed while still hovered).
+                    if (pinnedHelp === option.id) {
+                      setPinnedHelp(null);
+                      setHoverSuppressed(option.id);
+                    } else {
+                      setPinnedHelp(option.id);
+                      setHoverSuppressed(null);
+                    }
+                  }}
                   className={`lobby-option interactive-press shrink-0 w-9 rounded-full font-black text-sm ${
                     helpOpen ? 'is-active' : ''
                   }`}

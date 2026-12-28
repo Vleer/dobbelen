@@ -235,4 +235,34 @@ class GameModeServiceTest {
         assertThrows(IllegalArgumentException.class,
                 () -> gameService.updateGameSettings(game.getId(), stranger.getId(), GameMode.CLASSIC, 5));
     }
+
+    @Test
+    void oefaBot_onlyInClassicWithThreeDice() {
+        Game ok = gameService.createGame(List.of("Alice", "OefaBot", "Carol"), GameMode.CLASSIC, 3);
+        assertEquals(OefaBotService.AI_TYPE, ok.getPlayers().get(1).getAiType());
+
+        assertThrows(IllegalArgumentException.class,
+                () -> gameService.createGame(List.of("Alice", "OefaBot", "Carol"), GameMode.CLASSIC, 5));
+        assertThrows(IllegalArgumentException.class,
+                () -> gameService.createGame(List.of("Alice", "OefaBot", "Carol"), GameMode.LIARS_DICE, 3));
+        assertThrows(IllegalArgumentException.class,
+                () -> gameService.createGame(List.of("Alice", "OefaBot", "Carol"), GameMode.MIXED, 3));
+    }
+
+    @Test
+    void oefaBot_locksLobbySettingsUnlessRemoved() {
+        Game game = gameService.createMultiplayerGame(true, GameMode.CLASSIC, 3);
+        gameService.joinGame(game.getId(), "Hosty");
+        gameService.joinGame(game.getId(), "OefaBot");
+        Player host = game.getPlayers().get(0);
+
+        // Retuning away from Classic/3 while OefaBot is seated is rejected...
+        assertThrows(IllegalArgumentException.class,
+                () -> gameService.updateGameSettings(game.getId(), host.getId(), GameMode.CLASSIC, 4));
+        assertThrows(IllegalArgumentException.class,
+                () -> gameService.updateGameSettings(game.getId(), host.getId(), GameMode.MIXED, 3));
+        // ...but re-confirming Classic/3 is fine.
+        gameService.updateGameSettings(game.getId(), host.getId(), GameMode.CLASSIC, 3);
+        assertEquals(3, game.getStartingDiceCount());
+    }
 }

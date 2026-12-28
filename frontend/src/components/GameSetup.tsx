@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { sanitizeUsername, MAX_USERNAME_LENGTH } from '../utils/username';
 import { audioService } from '../services/audioService';
 import { playHoverPop } from '../utils/hoverPop';
@@ -28,21 +28,27 @@ const GameSetup: React.FC<GameSetupProps> = ({ onCreateGame, onMultiplayer, isLo
   const [username, setUsername] = useState('');
   const [playerNames, setPlayerNames] = useState<string[]>(['AI Henk', 'AI Jan']);
   const [newPlayerName, setNewPlayerName] = useState('');
+  type AiDifficulty = 'easy' | 'medium' | 'hard' | 'oefa';
   const [aiCount, setAiCount] = useState(2);
-  const [aiDifficulty, setAiDifficulty] = useState<'easy' | 'medium' | 'hard'>('easy');
+  const [aiDifficulty, setAiDifficulty] = useState<AiDifficulty>('easy');
   const [gameMode, setGameMode] = useState<GameMode>('CLASSIC');
   const [diceCount, setDiceCount] = useState(5);
+  // OefaBot's strategy was solved for the 3-dice Classic game only.
+  const oefaEligible = gameMode === 'CLASSIC' && diceCount === 3;
 
   // Get a random Dutch name
   const getRandomDutchName = () => {
     return DUTCH_NAMES[Math.floor(Math.random() * DUTCH_NAMES.length)];
   };
 
-  const aiPrefix = (difficulty: 'easy' | 'medium' | 'hard') => {
+  const aiPrefix = (difficulty: AiDifficulty) => {
     if (difficulty === 'hard') return '🎯AI ';
     if (difficulty === 'medium') return '🧠AI ';
     return 'AI ';
   };
+
+  /** OefaBot keeps its own name (numbered when there are several), no Dutch names. */
+  const oefaName = (index: number) => (index <= 0 ? 'OefaBot' : `OefaBot ${index + 1}`);
 
   const addPlayer = () => {
     if (newPlayerName.trim() && playerNames.length < 8) {
@@ -64,6 +70,10 @@ const GameSetup: React.FC<GameSetupProps> = ({ onCreateGame, onMultiplayer, isLo
       const usedNames = new Set<string>();
       
       for (let i = 0; i < count; i++) {
+        if (aiDifficulty === 'oefa') {
+          newPlayerNames.push(oefaName(i));
+          continue;
+        }
         let name;
         do {
           name = getRandomDutchName();
@@ -76,14 +86,35 @@ const GameSetup: React.FC<GameSetupProps> = ({ onCreateGame, onMultiplayer, isLo
   };
 
   // Update existing AI player names when difficulty changes
-  const updateAiDifficulty = (difficulty: 'easy' | 'medium' | 'hard') => {
+  const updateAiDifficulty = (difficulty: AiDifficulty) => {
     setAiDifficulty(difficulty);
+    if (difficulty === 'oefa') {
+      setPlayerNames(playerNames.map((_, i) => oefaName(i)));
+      return;
+    }
+    const usedNames = new Set<string>();
     const newPlayerNames = playerNames.map(name => {
-      const baseName = name.replace(/^(AI |🧠AI |🎯AI )/, '');
+      let baseName = name.replace(/^(AI |🧠AI |🎯AI )/, '');
+      if (baseName.startsWith('OefaBot')) {
+        // Leaving OefaBot: give the seat a fresh Dutch name under the new prefix.
+        do {
+          baseName = getRandomDutchName();
+        } while (usedNames.has(baseName));
+      }
+      usedNames.add(baseName);
       return `${aiPrefix(difficulty)}${baseName}`;
     });
     setPlayerNames(newPlayerNames);
   };
+
+  // OefaBot only exists for Classic + 3 dice: fall back to Easy if the
+  // mode/dice selection moves away while it is selected.
+  useEffect(() => {
+    if (aiDifficulty === 'oefa' && !oefaEligible) {
+      updateAiDifficulty('easy');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameMode, diceCount]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -179,11 +210,14 @@ const GameSetup: React.FC<GameSetupProps> = ({ onCreateGame, onMultiplayer, isLo
             <label className="lobby-section-title block">
               AI Difficulty
             </label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className={`grid gap-2 ${oefaEligible ? 'grid-cols-4' : 'grid-cols-3'}`}>
               {([
                 { id: 'easy', title: '🎲 Easy', sub: 'Random' },
                 { id: 'medium', title: '🧠 Medium', sub: 'Strategic' },
                 { id: 'hard', title: '🎯 Hard', sub: 'Optimal' },
+                ...(oefaEligible
+                  ? [{ id: 'oefa', title: '🤖 OefaBot', sub: 'Optimal 3×3' } as const]
+                  : []),
               ] as const).map((option) => (
                 <button
                   key={option.id}

@@ -204,5 +204,6 @@
   "modes.help": "Hoe deze modus werkt",
   "game.result.losesDie": "{{playerName}} verliest een dobbelsteen 🎲−1",
   "game.result.outOfDice": "{{playerName}} is door zijn dobbelstenen heen!",
-  "lobby.addAi": "AI toevoegen"
+  "lobby.addAi": "AI toevoegen",
+  "modes.oefaLocked": "OefaBot heeft Klassiek dobbelen met 3 dobbelstenen nodig — verwijder hem om modus of dobbelstenen te wijzigen."
 }

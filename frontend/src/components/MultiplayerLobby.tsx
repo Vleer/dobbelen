@@ -484,13 +484,29 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
     }
   };
 
-  const addAIPlayer = async (difficulty: "easy" | "medium" | "hard" = "easy") => {
+  const addAIPlayer = async (difficulty: "easy" | "medium" | "hard" | "oefa" = "easy") => {
     if (!game || !isHost) return;
 
     try {
+      // OefaBot keeps its own name (numbered when repeated) and only exists
+      // for Classic Dobbelen with 3 dice — the button is hidden otherwise.
+      if (difficulty === "oefa") {
+        const existing = new Set(game.players.map((p) => p.name));
+        let aiName = "OefaBot";
+        let n = 2;
+        while (existing.has(aiName)) {
+          aiName = `OefaBot ${n}`;
+          n += 1;
+        }
+        const updatedGame = await gameApi.joinMultiplayerGame(game.id, aiName, false);
+        setGame(updatedGame);
+        console.log("Added OefaBot player:", aiName);
+        return;
+      }
+
       // Get all existing AI player names to avoid duplicates
       const existingAINames = game.players
-        .filter((p) => p.name.startsWith("AI ") || p.name.startsWith("🧠AI ") || p.name.startsWith("🎯AI "))
+        .filter((p) => p.name.startsWith("AI ") || p.name.startsWith("🧠AI ") || p.name.startsWith("🎯AI ") || p.name.startsWith("OefaBot"))
         .map((p) => p.name.replace(/^(AI |🧠AI |🎯AI )/, ""));
 
       let aiName;
@@ -519,7 +535,7 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
       const player = game.players.find((p) => p.id === playerId);
       const isAI =
         player &&
-        (player.name.startsWith("AI ") || player.name.startsWith("🧠AI ") || player.name.startsWith("🎯AI "));
+        (player.name.startsWith("AI ") || player.name.startsWith("🧠AI ") || player.name.startsWith("🎯AI ") || player.name.startsWith("OefaBot"));
       if (!player || !isAI) {
         console.warn("Cannot remove non-AI player");
         return;
@@ -1071,8 +1087,11 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                   const isAI =
                     player.name.startsWith("AI ") ||
                     player.name.startsWith("🧠AI ") ||
-                    player.name.startsWith("🎯AI ");
-                  const aiBadge = player.name.startsWith("🎯AI ")
+                    player.name.startsWith("🎯AI ") ||
+                    player.name.startsWith("OefaBot");
+                  const aiBadge = player.name.startsWith("OefaBot")
+                    ? { label: "🤖 3×3 optimal", color: '#22d3ee', base: player.name }
+                    : player.name.startsWith("🎯AI ")
                     ? { label: "🎯 Hard", color: '#f43f5e', base: player.name.replace(/^🎯AI /, "") }
                     : player.name.startsWith("🧠AI ")
                       ? { label: "🧠 Medium", color: '#c084fc', base: player.name.replace(/^🧠AI /, "") }
@@ -1169,7 +1188,13 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                   diceCount={game.startingDiceCount ?? 5}
                   onGameModeChange={(mode) => updateLobbyGameSettings(mode, game.startingDiceCount ?? 5)}
                   onDiceCountChange={(count) => updateLobbyGameSettings(game.gameMode ?? 'CLASSIC', count)}
+                  disabled={game.players.some((p) => p.name.startsWith("OefaBot"))}
                 />
+                {game.players.some((p) => p.name.startsWith("OefaBot")) && (
+                  <p className="text-[11px] md:text-xs text-center font-semibold" style={{ color: 'var(--game-accent-text)' }}>
+                    {t("modes.oefaLocked")}
+                  </p>
+                )}
                 <button
                   onClick={copyGameLink}
                   className="lobby-btn interactive-press w-full px-3 md:px-4 text-sm md:text-base"
@@ -1177,7 +1202,7 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                   📋 {t("lobby.clickToCopyLink")}
                 </button>
                 <span className="lobby-section-title block pt-1">{t("lobby.addAi")}</span>
-                <div className="grid grid-cols-3 gap-2">
+                <div className={`grid gap-2 ${(game.gameMode ?? 'CLASSIC') === 'CLASSIC' && (game.startingDiceCount ?? 5) === 3 ? 'grid-cols-4' : 'grid-cols-3'}`}>
                   <button
                     onClick={() => addAIPlayer("easy")}
                     className="lobby-btn lobby-btn-ghost interactive-press min-w-0 px-2 min-h-0 text-[11px] md:text-xs whitespace-nowrap"
@@ -1199,6 +1224,16 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                   >
                     🎯 Hard AI
                   </button>
+                  {(game.gameMode ?? 'CLASSIC') === 'CLASSIC' && (game.startingDiceCount ?? 5) === 3 && (
+                    <button
+                      onClick={() => addAIPlayer("oefa")}
+                      className="lobby-btn lobby-btn-ghost interactive-press min-w-0 px-2 min-h-0 text-[11px] md:text-xs whitespace-nowrap"
+                      disabled={game.players.length >= (game.maxPlayers ?? MAX_PLAYERS_PER_GAME)}
+                      title="OefaBot — optimal from the 3×3 table"
+                    >
+                      🤖 OefaBot
+                    </button>
+                  )}
                 </div>
                 <button
                   onClick={async () => {
