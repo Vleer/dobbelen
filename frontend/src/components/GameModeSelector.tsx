@@ -122,7 +122,7 @@ const GameModeSelector: React.FC<GameModeSelectorProps> = ({
 
   // Dice roller: drag up/down (or wheel / arrow keys) to spin through 3–6.
   const ROLLER_ITEM_H = 44;
-  const ROLLER_VIEW_H = 64;
+  const ROLLER_VIEW_H = 76;
   const rollerMaxOffset = (DICE_OPTIONS.length - 1) * ROLLER_ITEM_H;
   const [rollerDragOffset, setRollerDragOffset] = useState<number | null>(null);
   const rollerStart = useRef<{ y: number; offset: number } | null>(null);
@@ -222,8 +222,19 @@ const GameModeSelector: React.FC<GameModeSelectorProps> = ({
 
       <div className="space-y-1.5">
         <span className="lobby-section-title block">{t('modes.dicePerPlayer')}</span>
-        <div className="lobby-card flex items-center justify-between gap-2 px-3 py-1">
-          <span aria-hidden className="text-lg shrink-0">🎲</span>
+        <div
+          className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border"
+          style={{
+            background: 'linear-gradient(180deg, #4a3820 0%, #2e2113 55%, #20150a 100%)',
+            borderColor: 'var(--game-border-strong)',
+            boxShadow: 'inset 0 1px 0 rgba(255,235,190,0.18), 0 2px 6px rgba(0,0,0,0.35)',
+          }}
+        >
+          <span aria-hidden className="flex flex-col gap-1.5 shrink-0 py-1">
+            <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: '#e5484d', boxShadow: '0 0 6px rgba(229,72,77,0.9)' }} />
+            <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: '#ffd23f', boxShadow: '0 0 6px rgba(255,210,63,0.9)' }} />
+            <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: '#46c26a', boxShadow: '0 0 6px rgba(70,194,106,0.9)' }} />
+          </span>
           <div
             role="spinbutton"
             aria-label={t('modes.dicePerPlayer')}
@@ -231,10 +242,17 @@ const GameModeSelector: React.FC<GameModeSelectorProps> = ({
             aria-valuemax={DICE_OPTIONS[DICE_OPTIONS.length - 1]}
             aria-valuenow={diceCount}
             tabIndex={disabled ? -1 : 0}
-            className={`relative w-20 shrink-0 overflow-hidden select-none outline-none ${
+            className={`relative w-24 shrink-0 overflow-hidden select-none outline-none rounded-lg ${
               disabled ? 'opacity-50' : 'cursor-grab active:cursor-grabbing'
             }`}
-            style={{ height: ROLLER_VIEW_H, touchAction: 'none' }}
+            style={{
+              height: ROLLER_VIEW_H,
+              touchAction: 'none',
+              background: 'linear-gradient(180deg, #d9d2bf 0%, #fffdf4 16%, #ffffff 48%, #fffdf4 82%, #cfc7ae 100%)',
+              border: '2px solid #171008',
+              boxShadow:
+                'inset 0 10px 14px rgba(43,30,12,0.38), inset 0 -10px 14px rgba(43,30,12,0.34), inset 6px 0 10px rgba(43,30,12,0.16), inset -6px 0 10px rgba(43,30,12,0.16)',
+            }}
             onPointerDown={(e) => {
               if (disabled) return;
               e.currentTarget.setPointerCapture(e.pointerId);
@@ -272,20 +290,24 @@ const GameModeSelector: React.FC<GameModeSelectorProps> = ({
             <div
               style={{
                 transform: `translateY(${rollerCenterPad - rollerOffset}px)`,
-                transition: rollerDragOffset == null ? 'transform 200ms ease' : 'none',
+                transition: rollerDragOffset == null ? 'transform 280ms cubic-bezier(0.2, 0.9, 0.25, 1.12)' : 'none',
               }}
             >
-              {DICE_OPTIONS.map((count) => {
-                const isCenter = Math.round(rollerOffset / ROLLER_ITEM_H) === DICE_OPTIONS.indexOf(count);
+              {DICE_OPTIONS.map((count, idx) => {
+                const isCenter = Math.round(rollerOffset / ROLLER_ITEM_H) === idx;
                 return (
                   <div
                     key={count}
-                    className="flex items-center justify-center text-2xl font-black tabular-nums"
+                    className="flex items-center justify-center font-black tabular-nums"
                     style={{
                       height: ROLLER_ITEM_H,
-                      color: isCenter ? 'var(--game-highlight)' : 'var(--game-text-muted)',
-                      opacity: isCenter ? 1 : 0.45,
-                      transform: isCenter ? 'scale(1.15)' : 'scale(0.9)',
+                      backgroundColor: '#ffffff',
+                      borderBottom: idx < DICE_OPTIONS.length - 1 ? '1px solid rgba(74,56,32,0.22)' : undefined,
+                      color: isCenter ? '#151a24' : '#8d8674',
+                      fontSize: isCenter ? 30 : 24,
+                      opacity: isCenter ? 1 : 0.65,
+                      transform: isCenter ? 'scale(1.08)' : 'scale(0.92)',
+                      textShadow: isCenter ? '0 1px 0 rgba(255,255,255,0.9)' : undefined,
                     }}
                   >
                     {count}
@@ -293,10 +315,50 @@ const GameModeSelector: React.FC<GameModeSelectorProps> = ({
                 );
               })}
             </div>
+            {/* Curved-drum shading over the white reel */}
             <div
               aria-hidden
-              className="absolute inset-x-1 pointer-events-none rounded-lg border"
-              style={{ top: rollerCenterPad, height: ROLLER_ITEM_H, borderColor: 'var(--game-border-strong)' }}
+              className="absolute inset-0 pointer-events-none"
+              style={{
+                background:
+                  'linear-gradient(180deg, rgba(30,20,8,0.34) 0%, rgba(30,20,8,0) 26%, rgba(30,20,8,0) 68%, rgba(30,20,8,0.38) 100%)',
+              }}
+            />
+            {/* Payline window */}
+            <div
+              aria-hidden
+              className="absolute inset-x-0 pointer-events-none"
+              style={{
+                top: rollerCenterPad,
+                height: ROLLER_ITEM_H,
+                borderTop: '2px solid rgba(201,32,32,0.8)',
+                borderBottom: '2px solid rgba(201,32,32,0.8)',
+                backgroundColor: 'rgba(255,255,255,0.14)',
+              }}
+            />
+            <span
+              aria-hidden
+              className="absolute pointer-events-none"
+              style={{
+                left: 3,
+                top: rollerCenterPad + ROLLER_ITEM_H / 2 - 8,
+                width: 11,
+                height: 16,
+                backgroundColor: '#d92b2b',
+                clipPath: 'polygon(0 0, 100% 50%, 0 100%)',
+              }}
+            />
+            <span
+              aria-hidden
+              className="absolute pointer-events-none"
+              style={{
+                right: 3,
+                top: rollerCenterPad + ROLLER_ITEM_H / 2 - 8,
+                width: 11,
+                height: 16,
+                backgroundColor: '#d92b2b',
+                clipPath: 'polygon(100% 0, 0 50%, 100% 100%)',
+              }}
             />
           </div>
           <span aria-hidden className="shrink-0 flex justify-end min-w-[92px]">

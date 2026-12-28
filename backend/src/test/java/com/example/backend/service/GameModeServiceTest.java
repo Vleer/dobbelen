@@ -270,20 +270,30 @@ class GameModeServiceTest {
     }
 
     @Test
-    void oefaBot_locksLobbySettingsUnlessRemoved() {
+    void oefaBot_limitEnforcedAtStartNotWhenAdding() {
         Game game = gameService.createMultiplayerGame(true, GameMode.CLASSIC, 3);
         gameService.joinGame(game.getId(), "Hosty");
         gameService.joinGame(game.getId(), "OefaBot");
+        // A third player may join freely — no add-time enforcement.
+        gameService.joinGame(game.getId(), "Guest");
         Player host = game.getPlayers().get(0);
+        Player guest = game.getPlayers().stream()
+                .filter(p -> p.getName().equals("Guest")).findFirst().orElseThrow();
 
-        // Retuning away from Classic/3 while OefaBot is seated is rejected...
-        assertThrows(IllegalArgumentException.class,
-                () -> gameService.updateGameSettings(game.getId(), host.getId(), GameMode.CLASSIC, 4));
-        assertThrows(IllegalArgumentException.class,
-                () -> gameService.updateGameSettings(game.getId(), host.getId(), GameMode.MIXED, 3));
-        // ...but re-confirming Classic/3 is fine.
+        // Retuning mode/dice in the lobby is allowed too...
+        gameService.updateGameSettings(game.getId(), host.getId(), GameMode.CLASSIC, 4);
+        assertEquals(4, game.getStartingDiceCount());
         gameService.updateGameSettings(game.getId(), host.getId(), GameMode.CLASSIC, 3);
-        assertEquals(3, game.getStartingDiceCount());
+
+        // ...but starting with >2 seated players (or wrong dice) is blocked.
+        assertThrows(IllegalArgumentException.class,
+                () -> gameService.startMultiplayerGame(game.getId(), host.getId()));
+
+        // Spectating the extra player makes it a 1v1 and the start succeeds.
+        gameService.setSpectator(game.getId(), guest.getId(), guest.getId(), true);
+        assertEquals(2, game.getPlayers().size());
+        gameService.startMultiplayerGame(game.getId(), host.getId());
+        assertEquals(GameState.COUNTDOWN, game.getState());
     }
 
     @Test

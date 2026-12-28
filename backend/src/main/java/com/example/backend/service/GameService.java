@@ -222,6 +222,22 @@ public class GameService {
         }
     }
 
+    /**
+     * Start-time OefaBot gate (the only place the 1v1 limit is enforced for
+     * multiplayer games): the players who will actually play — seated
+     * non-spectators, or just the bots in a bot game — must be exactly two
+     * in Classic with 3 dice when OefaBot is among them.
+     */
+    private static void assertOefaStartEligible(Game game, List<Player> playing) {
+        boolean hasOefa = playing.stream().anyMatch(p -> OefaBotService.AI_TYPE.equals(p.getAiType()));
+        if (hasOefa && !(game.getGameMode() == GameMode.CLASSIC
+                && game.getStartingDiceCount() == 3 && playing.size() == 2)) {
+            throw new IllegalArgumentException(
+                    "OefaBot only supports 1v1 Classic Dobbelen with 3 dice per player"
+                            + " — spectate or remove extra players before starting");
+        }
+    }
+
     public Game createGame(List<String> playerNames) {
         return createGame(playerNames, GameMode.CLASSIC, GameRules.DEFAULT_DICE_PER_PLAYER);
     }
@@ -872,10 +888,8 @@ public class GameService {
         int newDice = startingDiceCount != null
                 ? GameRules.normalizeDicePerPlayer(startingDiceCount)
                 : game.getStartingDiceCount();
-        // OefaBot only exists in Classic + 3 dice: don't strand it by retuning the lobby.
-        assertOefaEligible(newMode, newDice,
-                game.getPlayers().stream().anyMatch(p -> OefaBotService.AI_TYPE.equals(p.getAiType())),
-                game.getPlayers().size());
+        // No OefaBot enforcement mid-lobby: mode/dice may change freely and
+        // the 1v1 limit is only checked when the game starts.
         game.setGameMode(newMode);
         game.setStartingDiceCount(newDice);
         for (Player player : game.getPlayers()) {
@@ -934,9 +948,6 @@ public class GameService {
             if (game.getPlayers().size() >= game.getMaxPlayers()) {
                 throw new IllegalArgumentException("Game is full");
             }
-            assertOefaEligible(game.getGameMode(), game.getStartingDiceCount(),
-                    game.getPlayers().stream().anyMatch(p -> OefaBotService.AI_TYPE.equals(p.getAiType())),
-                    game.getPlayers().size() + 1);
             game.seatSpectator(target);
         }
 
@@ -1027,10 +1038,8 @@ public class GameService {
 
         String color = getNextColor(game);
         String aiType = resolveAiTypeFromName(playerName);
-        boolean oefaInvolved = OefaBotService.AI_TYPE.equals(aiType)
-                || game.getPlayers().stream().anyMatch(p -> OefaBotService.AI_TYPE.equals(p.getAiType()));
-        assertOefaEligible(game.getGameMode(), game.getStartingDiceCount(),
-                oefaInvolved, game.getPlayers().size() + 1);
+        // No OefaBot 1v1 enforcement when adding/joining — that is checked
+        // at game start instead (see prepareStart).
         System.out.println("Assigning color " + color + " to player " + playerName + " (AI: " + aiType + ")");
 
         Player player = new Player(playerName, color, aiType);
@@ -1512,12 +1521,16 @@ public class GameService {
             if (game.getPlayers().size() < 2) {
                 throw new IllegalArgumentException("Not enough players to start game. Minimum 2 players required");
             }
+            assertOefaStartEligible(game, game.getPlayers());
             return;
         }
         long botCount = game.getPlayers().stream().filter(Player::isAI).count();
         if (botCount < 2) {
             throw new IllegalArgumentException("Bot game needs at least 2 bot players — add bots first");
         }
+        // OefaBot's 1v1 limit counts the players who will actually play:
+        // in a bot game that is the bots (humans will be spectators).
+        assertOefaStartEligible(game, game.getPlayers().stream().filter(Player::isAI).toList());
         game.moveHumanPlayersToSpectators();
         System.out.println("BOT GAME: humans moved to spectators: "
                 + game.getSpectators().stream().map(Player::getName).toList());

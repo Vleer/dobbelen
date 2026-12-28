@@ -63,12 +63,10 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
   const isAiName = (name: string) =>
     name.startsWith("AI ") || name.startsWith("🧠AI ") || name.startsWith("🎯AI ") || name.startsWith("OefaBot");
   const lobbyBotCount = game ? game.players.filter((p) => isAiName(p.name)).length : 0;
-  const hasOefaBot = !!game?.players.some((p) => p.name.startsWith("OefaBot"));
-  // Bot games seat up to 4 bots (humans spectate at start); OefaBot locks
-  // further adds because it only supports 1v1.
+  // Bot games seat up to 4 bots (humans spectate at start). OefaBot's 1v1
+  // limit is only enforced at start, so adding bots is never locked by it.
   const canAddBot =
     !!game &&
-    !hasOefaBot &&
     (game.botGame ? lobbyBotCount < 4 : game.players.length < (game.maxPlayers ?? MAX_PLAYERS_PER_GAME));
 
   // Use external chat state if provided, otherwise use internal
@@ -1326,16 +1324,10 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                   diceCount={game.startingDiceCount ?? 5}
                   onGameModeChange={(mode) => updateLobbyGameSettings(mode, game.startingDiceCount ?? 5)}
                   onDiceCountChange={(count) => updateLobbyGameSettings(game.gameMode ?? 'CLASSIC', count)}
-                  disabled={game.players.some((p) => p.name.startsWith("OefaBot"))}
                   className="order-2"
                 />
-                {game.players.some((p) => p.name.startsWith("OefaBot")) && (
-                  <p className="text-[11px] md:text-xs text-center font-semibold order-2" style={{ color: 'var(--game-accent-text)' }}>
-                    {t("modes.oefaLocked")}
-                  </p>
-                )}
                 <span className="lobby-section-title block order-3">{t("lobby.addAi")}</span>
-                <div className={`grid gap-1.5 order-3 ${(game.gameMode ?? 'CLASSIC') === 'CLASSIC' && (game.startingDiceCount ?? 5) === 3 && game.players.length === 1 ? 'grid-cols-4' : 'grid-cols-3'}`}>
+                <div className={`grid gap-1.5 order-3 ${(game.gameMode ?? 'CLASSIC') === 'CLASSIC' && (game.startingDiceCount ?? 5) === 3 ? 'grid-cols-4' : 'grid-cols-3'}`}>
                   <button
                     onClick={() => addAIPlayer("easy")}
                     className="lobby-btn lobby-btn-ghost interactive-press min-w-0 px-2 min-h-0 text-[11px] md:text-xs whitespace-nowrap"
@@ -1357,7 +1349,7 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                   >
                     🎯 Hard AI
                   </button>
-                  {(game.gameMode ?? 'CLASSIC') === 'CLASSIC' && (game.startingDiceCount ?? 5) === 3 && game.players.length === 1 && (
+                  {(game.gameMode ?? 'CLASSIC') === 'CLASSIC' && (game.startingDiceCount ?? 5) === 3 && (
                     <button
                       onClick={() => addAIPlayer("oefa")}
                       className="lobby-btn lobby-btn-ghost interactive-press min-w-0 px-2 min-h-0 text-[11px] md:text-xs whitespace-nowrap"
@@ -1371,6 +1363,21 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                 <button
                   onClick={async () => {
                     try {
+                      // OefaBot's 1v1 limit is only checked now, at start:
+                      // whoever will actually play (bots in a bot game,
+                      // seated players otherwise) must be exactly two.
+                      const playing = game.botGame
+                        ? game.players.filter((p) => isAiName(p.name))
+                        : game.players;
+                      if (
+                        playing.some((p) => p.name.startsWith("OefaBot")) &&
+                        !((game.gameMode ?? 'CLASSIC') === 'CLASSIC' &&
+                          (game.startingDiceCount ?? 5) === 3 &&
+                          playing.length === 2)
+                      ) {
+                        setError(t("modes.oefaStartBlocked"));
+                        return;
+                      }
                       if (game.botGame) {
                         const botCount = game.players.filter((p) =>
                           p.name.startsWith("AI ") || p.name.startsWith("🧠AI ") ||
