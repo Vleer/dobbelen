@@ -888,14 +888,14 @@ public class GameService {
 
     public Game updateGameSettings(String gameId, String requestingPlayerId,
             GameMode gameMode, Integer startingDiceCount, Boolean botGame, Integer botGameDelayMs,
-            Boolean simulate, Integer simulateMsPerRound) {
+            Boolean simulate, Integer simulateMsPerMove) {
         return updateGameSettings(gameId, requestingPlayerId, gameMode, startingDiceCount,
-                botGame, botGameDelayMs, simulate, simulateMsPerRound, null);
+                botGame, botGameDelayMs, simulate, simulateMsPerMove, null);
     }
 
     public Game updateGameSettings(String gameId, String requestingPlayerId,
             GameMode gameMode, Integer startingDiceCount, Boolean botGame, Integer botGameDelayMs,
-            Boolean simulate, Integer simulateMsPerRound, Integer simulateGameCount) {
+            Boolean simulate, Integer simulateMsPerMove, Integer simulateGameCount) {
         Game game = getGame(gameId);
         if (game.getState() != GameState.WAITING_FOR_PLAYERS) {
             throw new IllegalArgumentException("Can only change game settings in the lobby");
@@ -923,8 +923,8 @@ public class GameService {
         if (simulate != null) {
             game.setSimulate(simulate);
         }
-        if (simulateMsPerRound != null) {
-            game.setSimulateMsPerRound(simulateMsPerRound);
+        if (simulateMsPerMove != null) {
+            game.setSimulateMsPerMove(simulateMsPerMove);
         }
         if (simulateGameCount != null) {
             game.setSimulateGameCount(simulateGameCount);
@@ -1692,6 +1692,19 @@ public class GameService {
         game.setWaitingForPlayers(false);
         game.setCurrentBid(null);
         game.setPreviousBid(null);
+        // Clear the previous game's reveal state: without this a restarted
+        // game stays frozen on showAllDice (AI turns skip while revealed).
+        game.setShowAllDice(false);
+        game.setCanContinue(false);
+        game.setPlayersContinued(new ArrayList<>());
+        game.clearCurrentHandBidHistory();
+        game.setLastActualCount(null);
+        game.setLastBidQuantity(null);
+        game.setLastBidFaceValue(null);
+        game.setLastBidPlayerId(null);
+        game.setLastEliminatedPlayerId(null);
+        game.setLastActionPlayerId(null);
+        game.setLastActionType(null);
         game.setEliminatedPlayers(new ArrayList<>());
         game.setRoundNumber(1);
         game.incrementEpoch();
@@ -2006,16 +2019,16 @@ public class GameService {
         return aiType;
     }
 
-    // ── Simulate pacing (per-round target) ──────────────────────────────
+    // ── Simulate pacing (seconds per move) ──────────────────────────────
 
-    /** Reveal/next-round pause while simulating: a slice of the per-round target. */
+    /** Reveal/next-round pause while simulating: half a move, capped. */
     private static long simulateRevealPauseMs(Game game) {
-        return Math.max(20L, Math.min(200L, game.getSimulateMsPerRound() / 40L));
+        return Math.max(20L, Math.min(300L, game.getSimulateMsPerMove() / 2L));
     }
 
-    /** Pause between a finished simulated game and its auto-restart. */
+    /** Pause between a finished simulated game and its auto-restart: one move's worth. */
     private static long simulateRestartPauseMs(Game game) {
-        return Math.max(50L, Math.min(500L, game.getSimulateMsPerRound() / 10L));
+        return Math.max(50L, Math.min(1000L, (long) game.getSimulateMsPerMove()));
     }
 
     private void scheduleSimulatedRestart(Game game, String gameId) {
@@ -2035,55 +2048,9 @@ public class GameService {
         });
     }
 
-    /**
-     * Adaptive after-move pause for simulate mode: spread the remaining
-     * per-round time over the estimated remaining moves in this round.
-     */
+    /** After-move pause in simulate mode: exactly the selected seconds per move. */
     private int computeSimulateDelayMs(Game game) {
-        long started = game.getSimulationStartedAtMs();
-        if (started <= 0) {
-            return 0;
-        }
-        long remainingMs = game.getSimulateMsPerRound() - (System.currentTimeMillis() - started);
-        if (remainingMs <= 0) {
-            return 0;
-        }
-        int moves = game.getSimulationMoveCount();
-        double progress = estimateRoundProgress(game);
-        int estimatedTotal;
-        if (moves >= 10 && progress > 0.03) {
-            estimatedTotal = (int) Math.ceil(moves / progress);
-        } else {
-            estimatedTotal = defaultExpectedMovesPerRound(game);
-        }
-        int remainingMoves = Math.max(1, estimatedTotal - moves);
-        long delay = remainingMs / remainingMoves;
-        return (int) Math.max(0, Math.min(250L, delay));
-    }
-
-    /** How far through the current round this game is, roughly 0..0.95. */
-    private double estimateRoundProgress(Game game) {
-        if (game.getGameMode() == GameMode.LIARS_DICE) {
-            // Single-round game: progress = fraction of starting dice lost.
-            int totalStart = Math.max(1, game.getPlayers().size() * game.getStartingDiceCount());
-            int totalNow = game.getActivePlayers().stream().mapToInt(Player::getDiceCount).sum();
-            double p = 1.0 - totalNow / (double) totalStart;
-            return Math.max(0.0, Math.min(0.95, p / 0.85));
-        }
-        // Token rounds: progress = eliminations so far this round.
-        int seats = Math.max(2, game.getPlayers().size());
-        int eliminated = game.getEliminatedPlayers().size();
-        return Math.max(0.0, Math.min(0.95, eliminated / (double) (seats - 1)));
-    }
-
-    private int defaultExpectedMovesPerRound(Game game) {
-        int bots = Math.max(2, game.getPlayers().size());
-        if (game.getGameMode() == GameMode.LIARS_DICE) {
-            int hands = Math.max(1, bots * game.getStartingDiceCount() - 2);
-            return Math.max(40, hands * 8);
-        }
-        // (players-1) elimination hands per round, ~8 bids per hand.
-        return Math.max(16, (bots - 1) * 8);
+        return game.getSimulateMsPerMove();
     }
 
     /** Execute an AI player's turn. */

@@ -50,7 +50,7 @@ export interface Game {
   botGame?: boolean;
   botGameDelayMs?: number;
   simulate?: boolean;
-  simulateMsPerRound?: number;
+  simulateMsPerMove?: number;
   simulateGameCount?: number;
   simulateGamesCompleted?: number;
   simulationPaused?: boolean;
@@ -128,7 +128,7 @@ export interface GameResponse {
   botGame?: boolean;
   botGameDelayMs?: number;
   simulate?: boolean;
-  simulateMsPerRound?: number;
+  simulateMsPerMove?: number;
   simulateGameCount?: number;
   simulateGamesCompleted?: number;
   simulationPaused?: boolean;

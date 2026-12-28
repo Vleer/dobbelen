@@ -31,7 +31,7 @@ public class GameResponse {
     private boolean botGame;
     private int botGameDelayMs;
     private boolean simulate;
-    private int simulateMsPerRound;
+    private int simulateMsPerMove;
     private int simulateGameCount;
     private int simulateGamesCompleted;
     private boolean simulationPaused;
@@ -114,7 +114,7 @@ public class GameResponse {
         this.botGame = game.isBotGame();
         this.botGameDelayMs = game.getBotGameDelayMs();
         this.simulate = game.isSimulate();
-        this.simulateMsPerRound = game.getSimulateMsPerRound();
+        this.simulateMsPerMove = game.getSimulateMsPerMove();
         this.simulateGameCount = game.getSimulateGameCount();
         this.simulateGamesCompleted = game.getSimulateGamesCompleted();
         this.simulationPaused = game.isSimulationPaused();
@@ -252,8 +252,8 @@ public class GameResponse {
     public boolean isSimulate() { return simulate; }
     public void setSimulate(boolean simulate) { this.simulate = simulate; }
 
-    public int getSimulateMsPerRound() { return simulateMsPerRound; }
-    public void setSimulateMsPerRound(int simulateMsPerRound) { this.simulateMsPerRound = simulateMsPerRound; }
+    public int getSimulateMsPerMove() { return simulateMsPerMove; }
+    public void setSimulateMsPerMove(int simulateMsPerMove) { this.simulateMsPerMove = simulateMsPerMove; }
 
     public int getSimulateGameCount() { return simulateGameCount; }
     public void setSimulateGameCount(int simulateGameCount) { this.simulateGameCount = simulateGameCount; }

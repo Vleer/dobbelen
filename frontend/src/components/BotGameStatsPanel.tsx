@@ -176,7 +176,9 @@ const BotGameStatsPanel: React.FC<BotGameStatsPanelProps> = ({ game, localPlayer
 
   return (
     <div
-      className="absolute inset-x-0 bottom-0 z-40 max-h-[44dvh] overflow-y-auto chat-scrollbar select-none"
+      className={`absolute inset-x-0 bottom-0 z-40 overflow-y-auto chat-scrollbar select-none ${
+        game.simulate ? 'max-h-[62dvh]' : 'max-h-[44dvh]'
+      }`}
       style={{
         background:
           'linear-gradient(180deg, color-mix(in srgb, var(--game-surface-strong) 88%, transparent), color-mix(in srgb, var(--game-surface-strong) 97%, black))',

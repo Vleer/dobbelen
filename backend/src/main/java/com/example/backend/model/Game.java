@@ -174,16 +174,16 @@ public class Game {
     private int botGameDelayMs = 1000;
     /**
      * Simulate mode (bot games only): pace moves and reveal pauses so a
-     * whole round takes roughly {@link #simulateMsPerRound}, then auto-restart
+     * whole round takes roughly {@link #simulateMsPerMove}, then auto-restart
      * so statistics accumulate over many fast games. Overrides the fixed
      * after-move delay while on.
      */
     private boolean simulate;
-    /** Target duration per simulated round (ms, clamped 100–5000). */
-    private int simulateMsPerRound = 1000;
-    /** When the current (simulated) round started; 0 when not simulating. */
+    /** Target delay per simulated move (ms, clamped 100–5000). */
+    private int simulateMsPerMove = 1000;
+    /** When the current (simulated) game started; 0 when not simulating. */
     private long simulationStartedAtMs;
-    /** Bot moves made so far in the current simulated round. */
+    /** Bot moves made so far in the current simulated game. */
     private int simulationMoveCount;
     /** How many games to simulate in total before stopping (clamped 1–500). */
     private int simulateGameCount = 10;
@@ -407,9 +407,9 @@ public class Game {
     public boolean isSimulate() { return simulate; }
     public void setSimulate(boolean simulate) { this.simulate = simulate; }
 
-    public int getSimulateMsPerRound() { return simulateMsPerRound; }
-    public void setSimulateMsPerRound(int simulateMsPerRound) {
-        this.simulateMsPerRound = Math.max(100, Math.min(5_000, simulateMsPerRound));
+    public int getSimulateMsPerMove() { return simulateMsPerMove; }
+    public void setSimulateMsPerMove(int simulateMsPerMove) {
+        this.simulateMsPerMove = Math.max(100, Math.min(5_000, simulateMsPerMove));
     }
 
     public long getSimulationStartedAtMs() { return simulationStartedAtMs; }

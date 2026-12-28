@@ -14,7 +14,7 @@ public class GameSettingsRequest {
     /** Simulate mode toggle (bot games); null leaves it unchanged. */
     private Boolean simulate;
     /** Target seconds per simulated game (ms); null leaves it unchanged. */
-    private Integer simulateMsPerRound;
+    private Integer simulateMsPerMove;
     /** How many games to simulate in total; null leaves it unchanged. */
     private Integer simulateGameCount;
 
@@ -38,8 +38,8 @@ public class GameSettingsRequest {
     public Boolean getSimulate() { return simulate; }
     public void setSimulate(Boolean simulate) { this.simulate = simulate; }
 
-    public Integer getSimulateMsPerRound() { return simulateMsPerRound; }
-    public void setSimulateMsPerRound(Integer simulateMsPerRound) { this.simulateMsPerRound = simulateMsPerRound; }
+    public Integer getSimulateMsPerMove() { return simulateMsPerMove; }
+    public void setSimulateMsPerMove(Integer simulateMsPerMove) { this.simulateMsPerMove = simulateMsPerMove; }
 
     public Integer getSimulateGameCount() { return simulateGameCount; }
     public void setSimulateGameCount(Integer simulateGameCount) { this.simulateGameCount = simulateGameCount; }

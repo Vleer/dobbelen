@@ -28,8 +28,8 @@ export function normalizeGame<T extends Partial<Game> & RawBooleanAliases>(raw: 
     botGameDelayMs:
       typeof game.botGameDelayMs === 'number' ? game.botGameDelayMs : 1000,
     simulate: !!game.simulate,
-    simulateMsPerRound:
-      typeof game.simulateMsPerRound === 'number' ? game.simulateMsPerRound : 1000,
+    simulateMsPerMove:
+      typeof game.simulateMsPerMove === 'number' ? game.simulateMsPerMove : 1000,
     simulateGameCount:
       typeof game.simulateGameCount === 'number' ? game.simulateGameCount : 10,
     simulateGamesCompleted:

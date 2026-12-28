@@ -94,7 +94,7 @@ export const gameApi = {
       botGame?: boolean;
       botGameDelayMs?: number;
       simulate?: boolean;
-      simulateMsPerRound?: number;
+      simulateMsPerMove?: number;
       simulateGameCount?: number;
     }
   ): Promise<GameResponse> => {

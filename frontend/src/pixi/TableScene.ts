@@ -1109,7 +1109,10 @@ export class TableScene {
           })();
     const bidAllowed =
       game.state !== 'ROUND_ENDED' && !game.showAllDice && !game.gameWinner;
-    const bidVisible = desktop ? bidAllowed : bidAllowed && !!currentBidFromActive;
+    // In simulate mode the live stats dock is the main event; the bid
+    // banner is redundant there (the panel shows the current bid).
+    const bidVisible =
+      !game.simulate && (desktop ? bidAllowed : bidAllowed && !!currentBidFromActive);
     const bidder = currentBidFromActive
       ? game.players.find((pl) => pl.id === currentBidFromActive.playerId)
       : undefined;
@@ -1282,7 +1285,9 @@ export class TableScene {
 
     // Result panel: keep a comfortable margin below the top bar and around the
     // viewport edges, while still allowing it to overlay the table/pods.
-    const resultVisible = !!game.showAllDice && !game.gameWinner;
+    // Simulate mode: pods at the top still reveal their dice, but the
+    // big result card would just flash over the stats — skip it there.
+    const resultVisible = !!game.showAllDice && !game.gameWinner && !game.simulate;
     // Bot games: the result panel starts below the bot pods so their
     // scores (token tracks) are never covered by it.
     const resultTop = Math.max(

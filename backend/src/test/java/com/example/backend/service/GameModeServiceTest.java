@@ -427,6 +427,8 @@ class GameModeServiceTest {
 
         doActualStart.invoke(gameService, game.getId());
         assertEquals(GameState.IN_PROGRESS, game.getState());
+        // Regression: a restarted game must not stay frozen on the reveal.
+        assertFalse(game.isShowAllDice());
         assertTrue(game.getPlayers().stream().allMatch(p -> p.getWinTokens() == 0 && p.getDice().size() == 3));
 
         // Finish again, then Change settings: back to a WAITING lobby with
@@ -456,11 +458,11 @@ class GameModeServiceTest {
         // Partial update: bot game + simulate on, 200ms per round.
         gameService.updateGameSettings(game.getId(), host.getId(), null, null, true, null, true, 200);
         assertTrue(game.isSimulate());
-        assertEquals(200, game.getSimulateMsPerRound());
+        assertEquals(200, game.getSimulateMsPerMove());
 
         // Out-of-range targets clamp to the 100–5000ms window.
         gameService.updateGameSettings(game.getId(), host.getId(), null, null, null, null, null, 99999);
-        assertEquals(5000, game.getSimulateMsPerRound());
+        assertEquals(5000, game.getSimulateMsPerMove());
         // Game-count target clamps to 1–500.
         gameService.updateGameSettings(game.getId(), host.getId(), null, null, null, null, null, null, 99999);
         assertEquals(500, game.getSimulateGameCount());
@@ -496,5 +498,6 @@ class GameModeServiceTest {
         doActualStart.invoke(gameService, game.getId());
         assertEquals(2, game.getEpoch());
         assertEquals(GameState.IN_PROGRESS, game.getState());
+        assertFalse(game.isShowAllDice());
     }
 }

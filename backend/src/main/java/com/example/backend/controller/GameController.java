@@ -223,7 +223,7 @@ public class GameController {
                     : null;
             Game game = gameService.updateGameSettings(gameId, request.getPlayerId(),
                     mode, request.getStartingDiceCount(), request.getBotGame(), request.getBotGameDelayMs(),
-                    request.getSimulate(), request.getSimulateMsPerRound(), request.getSimulateGameCount());
+                    request.getSimulate(), request.getSimulateMsPerMove(), request.getSimulateGameCount());
             return ResponseEntity.ok(new GameResponse(game));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().build();

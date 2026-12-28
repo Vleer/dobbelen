@@ -583,7 +583,7 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
     enabled: boolean,
     delayMs: number,
     simulate: boolean,
-    simulateMsPerRound: number,
+    simulateMsPerMove: number,
     simulateGameCount: number
   ) => {
     if (!game || !isHost || !myPlayerId) return;
@@ -592,7 +592,7 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
         botGame: enabled,
         botGameDelayMs: delayMs,
         simulate,
-        simulateMsPerRound,
+        simulateMsPerMove,
         simulateGameCount,
       });
       setGame(updatedGame);
@@ -1305,7 +1305,7 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                         enabled,
                         game.botGameDelayMs ?? 1000,
                         enabled ? !!game.simulate : false,
-                        game.simulateMsPerRound ?? 1000,
+                        game.simulateMsPerMove ?? 1000,
                         game.simulateGameCount ?? 10
                       );
                     }}
@@ -1321,7 +1321,7 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                           key={ms}
                           type="button"
                           onClick={() =>
-                            updateBotGame(true, ms, false, game.simulateMsPerRound ?? 1000, game.simulateGameCount ?? 10)
+                            updateBotGame(true, ms, false, game.simulateMsPerMove ?? 1000, game.simulateGameCount ?? 10)
                           }
                           aria-pressed={(game.botGameDelayMs ?? 1000) === ms}
                           className={`lobby-option interactive-press py-1.5 text-xs md:text-sm font-extrabold tabular-nums ${
@@ -1349,7 +1349,7 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                             true,
                             game.botGameDelayMs ?? 1000,
                             e.target.checked,
-                            game.simulateMsPerRound ?? 1000,
+                            game.simulateMsPerMove ?? 1000,
                             game.simulateGameCount ?? 10
                           )
                         }
@@ -1358,7 +1358,7 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                     </label>
                     {game.simulate && (
                       <div className="space-y-1">
-                        <span className="lobby-section-title block">{t("lobby.simulatePerRound")}</span>
+                        <span className="lobby-section-title block">{t("lobby.simulatePerMove")}</span>
                         <div className="grid grid-cols-6 gap-1.5">
                           {[100, 200, 500, 1000, 2000, 5000].map((ms) => (
                             <button
@@ -1367,9 +1367,9 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                               onClick={() =>
                                 updateBotGame(true, game.botGameDelayMs ?? 1000, true, ms, game.simulateGameCount ?? 10)
                               }
-                              aria-pressed={(game.simulateMsPerRound ?? 1000) === ms}
+                              aria-pressed={(game.simulateMsPerMove ?? 1000) === ms}
                               className={`lobby-option interactive-press py-1.5 text-xs md:text-sm font-extrabold tabular-nums ${
-                                (game.simulateMsPerRound ?? 1000) === ms ? 'is-active' : ''
+                                (game.simulateMsPerMove ?? 1000) === ms ? 'is-active' : ''
                               }`}
                             >
                               {ms < 1000 ? `${ms / 1000}s` : `${ms / 1000}s`}
@@ -1387,7 +1387,7 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                                   true,
                                   game.botGameDelayMs ?? 1000,
                                   true,
-                                  game.simulateMsPerRound ?? 1000,
+                                  game.simulateMsPerMove ?? 1000,
                                   count
                                 )
                               }
