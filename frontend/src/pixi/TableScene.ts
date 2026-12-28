@@ -1196,7 +1196,11 @@ export class TableScene {
           ? Math.max(160, W - (selWidth + 30) - 6)
           : W - 6;
         const regionW = Math.max(100, regionX1 - regionX0);
-        const regionTop = contentTop;
+        // Bot rows sit below the DOM top bar (p-2 ≈ 60px tall, md:p-4 ≈ 76px),
+        // plus a small gap — never tucked behind it.
+        const regionTop = isBotGame
+          ? Math.max(contentTop, W >= 768 ? 84 : 68)
+          : contentTop;
         // Always reserve the bid lane, even when no bid is currently displayed.
         const regionBottom = contentBottom - bidLane;
         const regionH = Math.max(60, regionBottom - regionTop);
