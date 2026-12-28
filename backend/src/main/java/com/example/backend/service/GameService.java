@@ -210,11 +210,15 @@ public class GameService {
         }
     }
 
-    /** OefaBot's strategy was solved for Classic Dobbelen with 3 dice — nowhere else. */
-    private static void assertOefaEligible(GameMode mode, int diceCount, boolean hasOefa) {
-        if (hasOefa && !(mode == GameMode.CLASSIC && diceCount == 3)) {
+    /**
+     * OefaBot's strategy was solved for the 2-player (1v1) Classic game with
+     * 3 dice — nowhere else. {@code playerCount} is the seated player count
+     * the game would have with OefaBot in it.
+     */
+    private static void assertOefaEligible(GameMode mode, int diceCount, boolean hasOefa, int playerCount) {
+        if (hasOefa && !(mode == GameMode.CLASSIC && diceCount == 3 && playerCount == 2)) {
             throw new IllegalArgumentException(
-                    "OefaBot is only available in Classic Dobbelen with 3 dice per player");
+                    "OefaBot only supports 1v1 Classic Dobbelen with 3 dice per player");
         }
     }
 
@@ -223,7 +227,10 @@ public class GameService {
     }
 
     public Game createGame(List<String> playerNames, GameMode gameMode, int startingDiceCount) {
-        if (playerNames == null || playerNames.size() < 3) {
+        // 2-player games exist only as OefaBot 1v1s; everything else needs 3+.
+        boolean oefa1v1 = playerNames != null && playerNames.size() == 2
+                && playerNames.stream().anyMatch(n -> OefaBotService.AI_TYPE.equals(resolveAiTypeFromName(n)));
+        if (playerNames == null || (playerNames.size() < 3 && !oefa1v1)) {
             throw new IllegalArgumentException("Game requires at least 3 players");
         }
         if (playerNames.size() > MAX_PLAYERS) {
@@ -243,7 +250,8 @@ public class GameService {
         }
 
         assertOefaEligible(mode, diceCount,
-                players.stream().anyMatch(p -> OefaBotService.AI_TYPE.equals(p.getAiType())));
+                players.stream().anyMatch(p -> OefaBotService.AI_TYPE.equals(p.getAiType())),
+                players.size());
 
         Game game = new Game(players);
         game.setGameMode(mode);
@@ -265,7 +273,10 @@ public class GameService {
 
     public Game createGame(List<CreateGameRequest.PlayerInfo> playerInfos, boolean usePlayerInfo,
             GameMode gameMode, int startingDiceCount) {
-        if (playerInfos == null || playerInfos.size() < 3) {
+        boolean oefa1v1 = playerInfos != null && playerInfos.size() == 2
+                && playerInfos.stream().anyMatch(i -> OefaBotService.AI_TYPE.equals(i.getAiType())
+                        || OefaBotService.AI_TYPE.equals(resolveAiTypeFromName(i.getName())));
+        if (playerInfos == null || (playerInfos.size() < 3 && !oefa1v1)) {
             throw new IllegalArgumentException("Game requires at least 3 players");
         }
         if (playerInfos.size() > MAX_PLAYERS) {
@@ -285,7 +296,8 @@ public class GameService {
         }
 
         assertOefaEligible(mode, diceCount,
-                players.stream().anyMatch(p -> OefaBotService.AI_TYPE.equals(p.getAiType())));
+                players.stream().anyMatch(p -> OefaBotService.AI_TYPE.equals(p.getAiType())),
+                players.size());
 
         Game game = new Game(players);
         game.setGameMode(mode);
@@ -862,7 +874,8 @@ public class GameService {
                 : game.getStartingDiceCount();
         // OefaBot only exists in Classic + 3 dice: don't strand it by retuning the lobby.
         assertOefaEligible(newMode, newDice,
-                game.getPlayers().stream().anyMatch(p -> OefaBotService.AI_TYPE.equals(p.getAiType())));
+                game.getPlayers().stream().anyMatch(p -> OefaBotService.AI_TYPE.equals(p.getAiType())),
+                game.getPlayers().size());
         game.setGameMode(newMode);
         game.setStartingDiceCount(newDice);
         for (Player player : game.getPlayers()) {
@@ -921,6 +934,9 @@ public class GameService {
             if (game.getPlayers().size() >= game.getMaxPlayers()) {
                 throw new IllegalArgumentException("Game is full");
             }
+            assertOefaEligible(game.getGameMode(), game.getStartingDiceCount(),
+                    game.getPlayers().stream().anyMatch(p -> OefaBotService.AI_TYPE.equals(p.getAiType())),
+                    game.getPlayers().size() + 1);
             game.seatSpectator(target);
         }
 
@@ -980,7 +996,12 @@ public class GameService {
             System.out.println("JOIN FAILED: Game not found for ID=" + gameId);
             throw new IllegalArgumentException("Game not found");
         }
-        if (!game.canJoin()) {
+        // Bot games may seat up to 4 bots even though humans still occupy
+        // lobby seats pre-start (they spectate once the game starts).
+        boolean botGameBotSlot = game.isBotGame() && game.isMultiplayer() && game.isWaitingForPlayers()
+                && isAiPlayerName(playerName)
+                && game.getPlayers().stream().filter(Player::isAI).count() < 4;
+        if (!game.canJoin() && !botGameBotSlot) {
             System.out.println("JOIN FAILED: Cannot join game, current players=" + game.getPlayers().size() + ", max="
                     + game.getMaxPlayers());
             throw new IllegalArgumentException("Cannot join game");
@@ -1006,8 +1027,10 @@ public class GameService {
 
         String color = getNextColor(game);
         String aiType = resolveAiTypeFromName(playerName);
+        boolean oefaInvolved = OefaBotService.AI_TYPE.equals(aiType)
+                || game.getPlayers().stream().anyMatch(p -> OefaBotService.AI_TYPE.equals(p.getAiType()));
         assertOefaEligible(game.getGameMode(), game.getStartingDiceCount(),
-                OefaBotService.AI_TYPE.equals(aiType));
+                oefaInvolved, game.getPlayers().size() + 1);
         System.out.println("Assigning color " + color + " to player " + playerName + " (AI: " + aiType + ")");
 
         Player player = new Player(playerName, color, aiType);

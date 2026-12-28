@@ -238,15 +238,35 @@ class GameModeServiceTest {
 
     @Test
     void oefaBot_onlyInClassicWithThreeDice() {
-        Game ok = gameService.createGame(List.of("Alice", "OefaBot", "Carol"), GameMode.CLASSIC, 3);
+        Game ok = gameService.createGame(List.of("Alice", "OefaBot"), GameMode.CLASSIC, 3);
         assertEquals(OefaBotService.AI_TYPE, ok.getPlayers().get(1).getAiType());
 
         assertThrows(IllegalArgumentException.class,
-                () -> gameService.createGame(List.of("Alice", "OefaBot", "Carol"), GameMode.CLASSIC, 5));
+                () -> gameService.createGame(List.of("Alice", "OefaBot", "Carol"), GameMode.CLASSIC, 3));
         assertThrows(IllegalArgumentException.class,
-                () -> gameService.createGame(List.of("Alice", "OefaBot", "Carol"), GameMode.LIARS_DICE, 3));
+                () -> gameService.createGame(List.of("Alice", "OefaBot"), GameMode.CLASSIC, 5));
         assertThrows(IllegalArgumentException.class,
-                () -> gameService.createGame(List.of("Alice", "OefaBot", "Carol"), GameMode.MIXED, 3));
+                () -> gameService.createGame(List.of("Alice", "OefaBot"), GameMode.LIARS_DICE, 3));
+        assertThrows(IllegalArgumentException.class,
+                () -> gameService.createGame(List.of("Alice", "OefaBot"), GameMode.MIXED, 3));
+    }
+
+    @Test
+    void botGame_allowsSeatingFourthBotBeyondLobbyMax() {
+        Game game = gameService.createMultiplayerGame(true, GameMode.CLASSIC, 5);
+        gameService.joinGame(game.getId(), "Hosty");
+        Player host = game.getPlayers().get(0);
+        gameService.updateGameSettings(game.getId(), host.getId(), null, null, true, 1000);
+
+        gameService.joinGame(game.getId(), "AI Henk");
+        gameService.joinGame(game.getId(), "🧠AI Jan");
+        gameService.joinGame(game.getId(), "🎯AI Piet");
+        gameService.joinGame(game.getId(), "AI Kees");
+        assertEquals(5, game.getPlayers().size());
+        assertEquals(4, game.getPlayers().stream().filter(Player::isAI).count());
+
+        assertThrows(IllegalArgumentException.class,
+                () -> gameService.joinGame(game.getId(), "AI Klaas"));
     }
 
     @Test

@@ -33,8 +33,9 @@ const GameSetup: React.FC<GameSetupProps> = ({ onCreateGame, onMultiplayer, isLo
   const [aiDifficulty, setAiDifficulty] = useState<AiDifficulty>('easy');
   const [gameMode, setGameMode] = useState<GameMode>('CLASSIC');
   const [diceCount, setDiceCount] = useState(5);
-  // OefaBot's strategy was solved for the 3-dice Classic game only.
-  const oefaEligible = gameMode === 'CLASSIC' && diceCount === 3;
+  // OefaBot's strategy was solved for 1v1 Classic with 3 dice only:
+  // exactly one AI opponent (OefaBot itself).
+  const oefaEligible = gameMode === 'CLASSIC' && diceCount === 3 && aiCount === 1;
 
   // Get a random Dutch name
   const getRandomDutchName = () => {
@@ -107,14 +108,14 @@ const GameSetup: React.FC<GameSetupProps> = ({ onCreateGame, onMultiplayer, isLo
     setPlayerNames(newPlayerNames);
   };
 
-  // OefaBot only exists for Classic + 3 dice: fall back to Easy if the
-  // mode/dice selection moves away while it is selected.
+  // OefaBot only exists for 1v1 Classic + 3 dice: fall back to Easy if the
+  // mode/dice/AI-count selection moves away while it is selected.
   useEffect(() => {
-    if (aiDifficulty === 'oefa' && !oefaEligible) {
+    if (aiDifficulty === 'oefa' && (!oefaEligible || playerNames.length > 1)) {
       updateAiDifficulty('easy');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gameMode, diceCount]);
+  }, [gameMode, diceCount, aiCount, playerNames.length]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

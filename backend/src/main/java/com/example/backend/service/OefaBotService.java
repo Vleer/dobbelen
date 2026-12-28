@@ -116,11 +116,12 @@ public class OefaBotService {
         this.random = random;
     }
 
-    /** OefaBot only exists for Classic Dobbelen with exactly 3 dice per player. */
+    /** OefaBot only exists for 1v1 Classic Dobbelen with exactly 3 dice per player. */
     public static boolean isEligible(Game game) {
         return game != null
                 && game.getGameMode() == GameMode.CLASSIC
-                && game.getStartingDiceCount() == 3;
+                && game.getStartingDiceCount() == 3
+                && game.getPlayers().size() == 2;
     }
 
     private void ensureLoaded() {

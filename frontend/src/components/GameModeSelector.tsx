@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useLanguage } from '../contexts/LanguageContext';
 import type { GameMode } from '../types/game';
 import DiceSVG from './DiceSVG';
@@ -10,6 +10,7 @@ interface GameModeSelectorProps {
   onDiceCountChange?: (count: number) => void;
   /** True for guests: options are shown but cannot be changed (the ? help still works). */
   disabled?: boolean;
+  className?: string;
 }
 
 const DICE_OPTIONS = [3, 4, 5, 6];
@@ -110,6 +111,7 @@ const GameModeSelector: React.FC<GameModeSelectorProps> = ({
   onGameModeChange,
   onDiceCountChange,
   disabled = false,
+  className = '',
 }) => {
   const { t } = useLanguage();
   const [hoverHelp, setHoverHelp] = useState<GameMode | null>(null);
@@ -118,6 +120,21 @@ const GameModeSelector: React.FC<GameModeSelectorProps> = ({
   // does not immediately reopen it; cleared on mouse leave.
   const [hoverSuppressed, setHoverSuppressed] = useState<GameMode | null>(null);
 
+  // Dice roller: drag up/down (or wheel / arrow keys) to spin through 3–6.
+  const ROLLER_ITEM_H = 44;
+  const ROLLER_VIEW_H = 64;
+  const rollerMaxOffset = (DICE_OPTIONS.length - 1) * ROLLER_ITEM_H;
+  const [rollerDragOffset, setRollerDragOffset] = useState<number | null>(null);
+  const rollerStart = useRef<{ y: number; offset: number } | null>(null);
+  const rollerBaseOffset = Math.max(0, DICE_OPTIONS.indexOf(diceCount)) * ROLLER_ITEM_H;
+  const rollerOffset = rollerDragOffset ?? rollerBaseOffset;
+  const rollerCenterPad = (ROLLER_VIEW_H - ROLLER_ITEM_H) / 2;
+
+  const selectRollerIndex = (index: number) => {
+    const clamped = Math.max(0, Math.min(DICE_OPTIONS.length - 1, index));
+    onDiceCountChange?.(DICE_OPTIONS[clamped]);
+  };
+
   const modes: { id: GameMode; titleKey: string; subKey: string; helpKey: string }[] = [
     { id: 'CLASSIC', titleKey: 'modes.classic', subKey: 'modes.classicSub', helpKey: 'modes.classicHelp' },
     { id: 'LIARS_DICE', titleKey: 'modes.liars', subKey: 'modes.liarsSub', helpKey: 'modes.liarsHelp' },
@@ -125,7 +142,7 @@ const GameModeSelector: React.FC<GameModeSelectorProps> = ({
   ];
 
   return (
-    <div className="space-y-2">
+    <div className={`space-y-1.5 ${className}`}>
       <div className="space-y-1.5">
         <span className="lobby-section-title block">{t('modes.title')}</span>
         <div className="space-y-1.5">
@@ -147,7 +164,7 @@ const GameModeSelector: React.FC<GameModeSelectorProps> = ({
                     onGameModeChange?.(option.id);
                   }}
                   aria-pressed={isActive}
-                  className={`lobby-option interactive-press flex-1 min-w-0 px-3 py-2 text-left ${
+                  className={`lobby-option interactive-press flex-1 min-w-0 px-3 py-1.5 text-left ${
                     isActive ? 'is-active' : ''
                   }`}
                 >
@@ -205,26 +222,85 @@ const GameModeSelector: React.FC<GameModeSelectorProps> = ({
 
       <div className="space-y-1.5">
         <span className="lobby-section-title block">{t('modes.dicePerPlayer')}</span>
-        <div className="grid grid-cols-4 gap-1.5">
-          {DICE_OPTIONS.map((count) => (
-            <button
-              key={count}
-              type="button"
-              disabled={disabled}
-              onClick={() => onDiceCountChange?.(count)}
-              aria-pressed={diceCount === count}
-              className={`lobby-option interactive-press py-2 text-sm md:text-base font-extrabold tabular-nums ${
-                diceCount === count ? 'is-active' : ''
-              }`}
+        <div className="lobby-card flex items-center justify-between gap-2 px-3 py-1">
+          <span aria-hidden className="text-lg shrink-0">🎲</span>
+          <div
+            role="spinbutton"
+            aria-label={t('modes.dicePerPlayer')}
+            aria-valuemin={DICE_OPTIONS[0]}
+            aria-valuemax={DICE_OPTIONS[DICE_OPTIONS.length - 1]}
+            aria-valuenow={diceCount}
+            tabIndex={disabled ? -1 : 0}
+            className={`relative w-20 shrink-0 overflow-hidden select-none outline-none ${
+              disabled ? 'opacity-50' : 'cursor-grab active:cursor-grabbing'
+            }`}
+            style={{ height: ROLLER_VIEW_H, touchAction: 'none' }}
+            onPointerDown={(e) => {
+              if (disabled) return;
+              e.currentTarget.setPointerCapture(e.pointerId);
+              rollerStart.current = { y: e.clientY, offset: rollerOffset };
+              setRollerDragOffset(rollerOffset);
+            }}
+            onPointerMove={(e) => {
+              if (!rollerStart.current || disabled) return;
+              const dy = e.clientY - rollerStart.current.y;
+              const next = Math.max(0, Math.min(rollerMaxOffset, rollerStart.current.offset - dy));
+              setRollerDragOffset(next);
+            }}
+            onPointerUp={() => {
+              if (rollerDragOffset == null) return;
+              selectRollerIndex(Math.round(rollerDragOffset / ROLLER_ITEM_H));
+              setRollerDragOffset(null);
+              rollerStart.current = null;
+            }}
+            onPointerCancel={() => {
+              setRollerDragOffset(null);
+              rollerStart.current = null;
+            }}
+            onWheel={(e) => {
+              if (disabled) return;
+              const idx = Math.max(0, DICE_OPTIONS.indexOf(diceCount));
+              selectRollerIndex(idx + (e.deltaY > 0 ? 1 : -1));
+            }}
+            onKeyDown={(e) => {
+              if (disabled) return;
+              const idx = Math.max(0, DICE_OPTIONS.indexOf(diceCount));
+              if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { e.preventDefault(); selectRollerIndex(idx + 1); }
+              if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { e.preventDefault(); selectRollerIndex(idx - 1); }
+            }}
+          >
+            <div
+              style={{
+                transform: `translateY(${rollerCenterPad - rollerOffset}px)`,
+                transition: rollerDragOffset == null ? 'transform 200ms ease' : 'none',
+              }}
             >
-              {count}
-            </button>
-          ))}
-        </div>
-        <div className="flex items-center gap-2 px-0.5" aria-hidden>
-          <DicePool count={diceCount} />
-          <span className="text-[11px] md:text-xs font-bold" style={{ color: 'var(--game-text-muted)' }}>
-            × {diceCount}
+              {DICE_OPTIONS.map((count) => {
+                const isCenter = Math.round(rollerOffset / ROLLER_ITEM_H) === DICE_OPTIONS.indexOf(count);
+                return (
+                  <div
+                    key={count}
+                    className="flex items-center justify-center text-2xl font-black tabular-nums"
+                    style={{
+                      height: ROLLER_ITEM_H,
+                      color: isCenter ? 'var(--game-highlight)' : 'var(--game-text-muted)',
+                      opacity: isCenter ? 1 : 0.45,
+                      transform: isCenter ? 'scale(1.15)' : 'scale(0.9)',
+                    }}
+                  >
+                    {count}
+                  </div>
+                );
+              })}
+            </div>
+            <div
+              aria-hidden
+              className="absolute inset-x-1 pointer-events-none rounded-lg border"
+              style={{ top: rollerCenterPad, height: ROLLER_ITEM_H, borderColor: 'var(--game-border-strong)' }}
+            />
+          </div>
+          <span aria-hidden className="shrink-0 flex justify-end min-w-[92px]">
+            <DicePool count={diceCount} />
           </span>
         </div>
       </div>
