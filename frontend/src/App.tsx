@@ -7,7 +7,7 @@ import SettingsPanel from "./components/SettingsPanel";
 import ChatPanel from "./components/ChatPanel";
 import ChatIcon from "./components/ChatIcon";
 import ChatMessageToasts from "./components/ChatMessageToasts";
-import { VolumeOnIcon, VolumeOffIcon, SettingsIcon } from "./components/Icons";
+import { VolumeOnIcon, VolumeOffIcon, SettingsIcon, DownloadIcon } from "./components/Icons";
 import { LanguageProvider } from "./contexts/LanguageContext";
 import { StatisticsProvider } from "./contexts/StatisticsContext";
 import { SettingsProvider } from "./contexts/SettingsContext";
@@ -46,6 +46,8 @@ function App() {
   const [initialGameLastSeenChatCount, setInitialGameLastSeenChatCount] = useState(0);
   const { isMobile, isTablet } = useWindowSize();
   const isNativePlatform = Capacitor.isNativePlatform();
+  const showApkDownload =
+    !isNativePlatform && typeof window !== "undefined" && window.location.hostname === "dev.898944.xyz";
   const kacenkaUrl =
     import.meta.env.VITE_KACENKA_URL ||
     (isNativePlatform ? "https://kacenka.898944.xyz/" : "/kacenka/");
@@ -344,6 +346,21 @@ function App() {
                       }, {} as Record<string, string>)}
                     />
                   </div>
+                )}
+
+                {showApkDownload && (
+                  <a
+                    href="/download/"
+                    onMouseEnter={(e) => playHoverPop(e.currentTarget)}
+                    className="rounded-full menu-pill menu-pill-fixed menu-pill-label font-medium shadow touch-manipulation text-[13px] no-underline inline-flex items-center gap-1.5"
+                    aria-label="Download Android APK"
+                    title="Download Android APK"
+                  >
+                    <span className="w-5 h-5 block">
+                      <DownloadIcon />
+                    </span>
+                    <span>APK</span>
+                  </a>
                 )}
 
                 <LanguageSelector buttonClassName="menu-pill menu-pill-fixed menu-pill-label shadow touch-manipulation text-[13px]" compact />
