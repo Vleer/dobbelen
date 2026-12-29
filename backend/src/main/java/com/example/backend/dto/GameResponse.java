@@ -1,11 +1,15 @@
 package com.example.backend.dto;
 
+import com.example.backend.model.AiDecisionInfo;
 import com.example.backend.model.Game;
 import com.example.backend.model.Player;
+import com.example.backend.model.PlayerStats;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public class GameResponse {
     private String id;
@@ -31,10 +35,19 @@ public class GameResponse {
     private boolean botGame;
     private int botGameDelayMs;
     private boolean simulate;
+    private boolean simulateHeadless;
+    private boolean botGameStepMode;
+    private int stepIndex;
+    private int stepCount;
+    private boolean canStepBack;
+    private boolean canStepForward;
+    private AiDecisionInfo lastAiDecision;
     private int simulateMsPerMove;
     private int simulateGameCount;
     private int simulateGamesCompleted;
     private boolean simulationPaused;
+    /** Authoritative per-player results, accumulated on the server. */
+    private Map<String, PlayerStats> playerStats;
     private int epoch;
     private int handSequence;
     private List<PlayerInfo> spectators;
@@ -85,10 +98,11 @@ public class GameResponse {
      * (all dice hidden in multiplayer unless {@code showAllDice} is set).
      */
     public GameResponse(Game game, String viewerPlayerId) {
-        // Simulated bot games are spectated by design: every hand stays
-        // face-up in broadcasts so viewers can follow along.
+        synchronized (game) {
+        // Simulated and step-mode bot games are spectated by design: every
+        // hand stays face-up in broadcasts so viewers can follow along.
         boolean hideDice = game.isMultiplayer() && !game.isShowAllDice()
-                && !(game.isBotGame() && game.isSimulate());
+                && !(game.isBotGame() && (game.isSimulate() || game.isBotGameStepMode()));
         this.id = game.getId();
         this.players = game.getPlayers().stream()
                 .map(p -> {
@@ -103,7 +117,7 @@ public class GameResponse {
         this.currentPlayerId = game.getCurrentPlayer() != null ? game.getCurrentPlayer().getId() : null;
         this.currentBid = game.getCurrentBid() != null ? new BidInfo(game.getCurrentBid()) : null;
         this.previousBid = game.getPreviousBid() != null ? new BidInfo(game.getPreviousBid()) : null;
-        this.eliminatedPlayers = game.getEliminatedPlayers();
+        this.eliminatedPlayers = new ArrayList<>(game.getEliminatedPlayers());
         this.roundNumber = game.getRoundNumber();
         this.winner = game.getWinner();
         this.gameWinner = game.getGameWinner();
@@ -117,10 +131,19 @@ public class GameResponse {
         this.botGame = game.isBotGame();
         this.botGameDelayMs = game.getBotGameDelayMs();
         this.simulate = game.isSimulate();
+        this.simulateHeadless = game.isSimulateHeadless();
+        this.botGameStepMode = game.isBotGameStepMode();
+        this.stepIndex = game.getStepIndex();
+        this.stepCount = game.getStepCount();
+        this.canStepBack = game.canStepBack();
+        this.canStepForward = game.canStepForward();
+        this.lastAiDecision = game.getLastAiDecision() != null ? game.getLastAiDecision().copy() : null;
         this.simulateMsPerMove = game.getSimulateMsPerMove();
         this.simulateGameCount = game.getSimulateGameCount();
         this.simulateGamesCompleted = game.getSimulateGamesCompleted();
         this.simulationPaused = game.isSimulationPaused();
+        this.playerStats = new LinkedHashMap<>();
+        game.getPlayerStats().forEach((id, stats) -> this.playerStats.put(id, stats.copy()));
         this.epoch = game.getEpoch();
         this.handSequence = game.getHandSequence();
         this.spectators = game.getSpectators().stream().map(PlayerInfo::new).toList();
@@ -148,6 +171,7 @@ public class GameResponse {
             ? game.getChatMessages().stream().map(ChatMessageInfo::new).toList()
             : new ArrayList<>();
         this.revision = game.nextRevision();
+        }
     }
 
     /**
@@ -255,6 +279,27 @@ public class GameResponse {
     public boolean isSimulate() { return simulate; }
     public void setSimulate(boolean simulate) { this.simulate = simulate; }
 
+    public boolean isBotGameStepMode() { return botGameStepMode; }
+    public void setBotGameStepMode(boolean botGameStepMode) { this.botGameStepMode = botGameStepMode; }
+
+    public int getStepIndex() { return stepIndex; }
+    public void setStepIndex(int stepIndex) { this.stepIndex = stepIndex; }
+
+    public int getStepCount() { return stepCount; }
+    public void setStepCount(int stepCount) { this.stepCount = stepCount; }
+
+    public boolean isCanStepBack() { return canStepBack; }
+    public void setCanStepBack(boolean canStepBack) { this.canStepBack = canStepBack; }
+
+    public boolean isCanStepForward() { return canStepForward; }
+    public void setCanStepForward(boolean canStepForward) { this.canStepForward = canStepForward; }
+
+    public AiDecisionInfo getLastAiDecision() { return lastAiDecision; }
+    public void setLastAiDecision(AiDecisionInfo lastAiDecision) { this.lastAiDecision = lastAiDecision; }
+
+    public boolean isSimulateHeadless() { return simulateHeadless; }
+    public void setSimulateHeadless(boolean simulateHeadless) { this.simulateHeadless = simulateHeadless; }
+
     public int getSimulateMsPerMove() { return simulateMsPerMove; }
     public void setSimulateMsPerMove(int simulateMsPerMove) { this.simulateMsPerMove = simulateMsPerMove; }
 
@@ -266,6 +311,9 @@ public class GameResponse {
 
     public boolean isSimulationPaused() { return simulationPaused; }
     public void setSimulationPaused(boolean simulationPaused) { this.simulationPaused = simulationPaused; }
+
+    public Map<String, PlayerStats> getPlayerStats() { return playerStats; }
+    public void setPlayerStats(Map<String, PlayerStats> playerStats) { this.playerStats = playerStats; }
 
     public int getEpoch() { return epoch; }
     public void setEpoch(int epoch) { this.epoch = epoch; }

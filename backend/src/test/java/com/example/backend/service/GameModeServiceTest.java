@@ -23,6 +23,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -62,6 +63,10 @@ class GameModeServiceTest {
         setField("easyAIService", easyAIService);
         setField("mediumAIService", mediumAIService);
         setField("hardAIService", hardAIService);
+        // Both executors extend ThreadPoolExecutor, so wire them explicitly to
+        // avoid ambiguous type-based @InjectMocks constructor resolution.
+        setField("gameTaskScheduler", gameTaskScheduler);
+        setField("aiTurnExecutor", aiTurnExecutor);
         when(gameTaskScheduler.schedule(any(Runnable.class), anyLong(), any(TimeUnit.class)))
                 .thenReturn(mock(ScheduledFuture.class));
     }
@@ -455,17 +460,21 @@ class GameModeServiceTest {
         gameService.joinGame(game.getId(), "🧠AI Jan");
         Player host = game.getPlayers().get(0);
 
-        // Partial update: bot game + simulate on, 200ms per round.
+        // Partial update: bot game + simulate on; delay snaps to an allowed option.
         gameService.updateGameSettings(game.getId(), host.getId(), null, null, true, null, true, 200);
         assertTrue(game.isSimulate());
-        assertEquals(200, game.getSimulateMsPerMove());
+        assertEquals(100, game.getSimulateMsPerMove());
 
-        // Out-of-range targets clamp to the 100–5000ms window.
+        // Allowed options only: out-of-range targets snap to the nearest option.
         gameService.updateGameSettings(game.getId(), host.getId(), null, null, null, null, null, 99999);
-        assertEquals(5000, game.getSimulateMsPerMove());
-        // Game-count target clamps to 1–500.
+        assertEquals(8000, game.getSimulateMsPerMove());
+        gameService.updateGameSettings(game.getId(), host.getId(), null, null, null, null, null, 1);
+        assertEquals(1, game.getSimulateMsPerMove());
+        gameService.updateGameSettings(game.getId(), host.getId(), null, null, null, null, null, 8000);
+        assertEquals(8000, game.getSimulateMsPerMove());
+        // Game-count target clamps to 1–10000.
         gameService.updateGameSettings(game.getId(), host.getId(), null, null, null, null, null, null, 99999);
-        assertEquals(500, game.getSimulateGameCount());
+        assertEquals(10000, game.getSimulateGameCount());
         gameService.updateGameSettings(game.getId(), host.getId(), null, null, null, null, null, 200);
 
         gameService.startMultiplayerGame(game.getId(), host.getId());
@@ -499,6 +508,109 @@ class GameModeServiceTest {
         assertEquals(2, game.getEpoch());
         assertEquals(GameState.IN_PROGRESS, game.getState());
         assertFalse(game.isShowAllDice());
+    }
+
+    @Test
+    void headlessSimulationCompletesExactlyConfiguredGamesAndTracksResults() {
+        Game game = gameService.createMultiplayerGame(true, GameMode.CLASSIC, 3);
+        gameService.joinGame(game.getId(), "Hosty");
+        gameService.joinGame(game.getId(), "OefaBot");
+        gameService.joinGame(game.getId(), "OefaBot 2");
+        Player host = game.getPlayers().get(0);
+        // Run the headless worker synchronously on the calling thread for the test.
+        doAnswer(invocation -> {
+            ((Runnable) invocation.getArgument(0)).run();
+            return null;
+        }).when(aiTurnExecutor).execute(any(Runnable.class));
+
+        gameService.updateGameSettings(game.getId(), host.getId(), null, null,
+                true, null, true, true, 1, 3);
+        assertTrue(game.isSimulate());
+        assertTrue(game.isSimulateHeadless());
+        assertEquals(3, game.getSimulateGameCount());
+
+        gameService.startMultiplayerGame(game.getId(), host.getId());
+
+        assertEquals(GameState.GAME_ENDED, game.getState());
+        assertEquals(3, game.getSimulateGamesCompleted());
+        int gamesWon = game.getPlayerStats().values().stream()
+                .mapToInt(com.example.backend.model.PlayerStats::getGamesWon)
+                .sum();
+        assertEquals(3, gamesWon);
+    }
+
+    @Test
+    void combinedSimulationAlwaysRunsResultsOnlyInstantly() throws Exception {
+        Game game = gameService.createMultiplayerGame(true, GameMode.CLASSIC, 3);
+        assertEquals(5000, game.getBotGameDelayMs());
+        gameService.joinGame(game.getId(), "Hosty");
+        gameService.joinGame(game.getId(), "OefaBot");
+        gameService.joinGame(game.getId(), "OefaBot 2");
+        Player host = game.getPlayers().get(0);
+        doAnswer(invocation -> {
+            ((Runnable) invocation.getArgument(0)).run();
+            return null;
+        }).when(aiTurnExecutor).execute(any(Runnable.class));
+
+        // Legacy payload asks for a separate non-headless mode and a slow
+        // seconds-per-move pacing value; simulation is now always instant and
+        // results-only, so both are ignored.
+        gameService.updateGameSettings(game.getId(), host.getId(), null, null,
+                true, null, true, false, 1, 2);
+        assertEquals(1, game.getSimulateMsPerMove());
+        assertTrue(game.isSimulateHeadless());
+        gameService.startMultiplayerGame(game.getId(), host.getId());
+
+        assertEquals(GameState.GAME_ENDED, game.getState());
+        assertEquals(2, game.getSimulateGamesCompleted());
+        int gamesWon = game.getPlayerStats().values().stream()
+                .mapToInt(com.example.backend.model.PlayerStats::getGamesWon)
+                .sum();
+        assertEquals(2, gamesWon);
+    }
+
+    @Test
+    void stepModeAdvancesOnlyOnRequestAndStepsBack() throws Exception {
+        Game game = gameService.createMultiplayerGame(true, GameMode.CLASSIC, 3);
+        gameService.joinGame(game.getId(), "Hosty");
+        gameService.joinGame(game.getId(), "OefaBot");
+        gameService.joinGame(game.getId(), "OefaBot 2");
+        Player host = game.getPlayers().get(0);
+
+        gameService.updateGameSettings(game.getId(), host.getId(), null, null,
+                true, 5000, false, null, null, null, true);
+        assertTrue(game.isBotGameStepMode());
+        gameService.startMultiplayerGame(game.getId(), host.getId());
+        java.lang.reflect.Method doActualStart = GameService.class.getDeclaredMethod("doActualStart", String.class);
+        doActualStart.setAccessible(true);
+        doActualStart.invoke(gameService, game.getId());
+        assertEquals(GameState.IN_PROGRESS, game.getState());
+        assertEquals(0, game.getStepIndex());
+        assertFalse(game.canStepBack());
+        assertTrue(game.canStepForward());
+        // The upcoming decision is already previewed before the first step.
+        assertNotNull(game.getLastAiDecision());
+        assertNotNull(game.getPendingBotDecision());
+        assertEquals(game.getCurrentPlayer().getId(), game.getLastAiDecision().getPlayerId());
+        assertTrue(game.getLastAiDecision().getDetails().size() > 0);
+
+        int bidCountBefore = game.getCurrentHandBidHistory().size();
+        gameService.stepBotGame(game.getId(), host.getId(), 1);
+        assertEquals(bidCountBefore + 1, game.getCurrentHandBidHistory().size());
+        assertEquals(1, game.getStepIndex());
+        assertTrue(game.canStepBack());
+        assertNotNull(game.getLastAiDecision());
+        assertTrue(game.getLastAiDecision().getDetails().size() > 0);
+
+        int bidCountAfterForward = game.getCurrentHandBidHistory().size();
+        gameService.stepBotGame(game.getId(), host.getId(), -1);
+        assertEquals(0, game.getStepIndex());
+        assertEquals(bidCountBefore, game.getCurrentHandBidHistory().size());
+        gameService.stepBotGame(game.getId(), host.getId(), 1);
+        assertEquals(1, game.getStepIndex());
+        assertEquals(bidCountAfterForward, game.getCurrentHandBidHistory().size());
+        assertEquals(game.getCurrentPlayer().getId(), game.getLastAiDecision().getPlayerId());
+        assertNotNull(game.getPendingBotDecision());
     }
 
     @Test

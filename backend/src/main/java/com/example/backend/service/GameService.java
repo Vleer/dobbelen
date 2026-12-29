@@ -33,6 +33,10 @@ public class GameService {
     private final Map<String, Game> games = new ConcurrentHashMap<>();
     private final Set<String> processingAITurns = ConcurrentHashMap.newKeySet(); // Track games currently processing AI
                                                                                  // turns
+    /** Games running a results-only (headless) simulation: per-move broadcasts are suppressed. */
+    private final Set<String> headlessSimulationsRunning = ConcurrentHashMap.newKeySet();
+    /** Simulations driven by their own loop (headless or paced visible): no scheduler AI/timers. */
+    private final Set<String> simulationLoopsRunning = ConcurrentHashMap.newKeySet();
     /** Last activity timestamp (gameId:playerId -> epoch ms) for disconnect/reconnect timeout */
     private final Map<String, Long> lastActivityByGameAndPlayer = new ConcurrentHashMap<>();
     /**
@@ -68,6 +72,9 @@ public class GameService {
 
     @Autowired
     private OefaBotService oefaBotService = new OefaBotService();
+
+    @Autowired
+    private SphinxBotService sphinxBotService = new SphinxBotService();
 
     /**
      * On startup, clear all in-memory games.
@@ -182,6 +189,8 @@ public class GameService {
         }
 
         processingAITurns.remove(gameId);
+        headlessSimulationsRunning.remove(gameId);
+        simulationLoopsRunning.remove(gameId);
 
         // Drop reconnect/heartbeat timestamps belonging to this game.
         String prefix = gameId + ":";
@@ -192,6 +201,9 @@ public class GameService {
         hardAIService.clearGame(gameId);
         if (oefaBotService != null) {
             oefaBotService.clearGame(gameId);
+        }
+        if (sphinxBotService != null) {
+            sphinxBotService.clearGame(gameId);
         }
     }
 
@@ -243,10 +255,13 @@ public class GameService {
     }
 
     public Game createGame(List<String> playerNames, GameMode gameMode, int startingDiceCount) {
-        // 2-player games exist only as OefaBot 1v1s; everything else needs 3+.
-        boolean oefa1v1 = playerNames != null && playerNames.size() == 2
-                && playerNames.stream().anyMatch(n -> OefaBotService.AI_TYPE.equals(resolveAiTypeFromName(n)));
-        if (playerNames == null || (playerNames.size() < 3 && !oefa1v1)) {
+        // 2-player games exist only with a 1v1-capable bot (OefaBot or SphinxBot); everything else needs 3+.
+        boolean bot1v1 = playerNames != null && playerNames.size() == 2
+                && playerNames.stream().anyMatch(n -> {
+                    String aiType = resolveAiTypeFromName(n);
+                    return OefaBotService.AI_TYPE.equals(aiType) || SphinxBotService.AI_TYPE.equals(aiType);
+                });
+        if (playerNames == null || (playerNames.size() < 3 && !bot1v1)) {
             throw new IllegalArgumentException("Game requires at least 3 players");
         }
         if (playerNames.size() > MAX_PLAYERS) {
@@ -289,10 +304,12 @@ public class GameService {
 
     public Game createGame(List<CreateGameRequest.PlayerInfo> playerInfos, boolean usePlayerInfo,
             GameMode gameMode, int startingDiceCount) {
-        boolean oefa1v1 = playerInfos != null && playerInfos.size() == 2
-                && playerInfos.stream().anyMatch(i -> OefaBotService.AI_TYPE.equals(i.getAiType())
-                        || OefaBotService.AI_TYPE.equals(resolveAiTypeFromName(i.getName())));
-        if (playerInfos == null || (playerInfos.size() < 3 && !oefa1v1)) {
+        boolean bot1v1 = playerInfos != null && playerInfos.size() == 2
+                && playerInfos.stream().anyMatch(i -> {
+                    String aiType = i.getAiType() != null ? i.getAiType() : resolveAiTypeFromName(i.getName());
+                    return OefaBotService.AI_TYPE.equals(aiType) || SphinxBotService.AI_TYPE.equals(aiType);
+                });
+        if (playerInfos == null || (playerInfos.size() < 3 && !bot1v1)) {
             throw new IllegalArgumentException("Game requires at least 3 players");
         }
         if (playerInfos.size() > MAX_PLAYERS) {
@@ -402,6 +419,10 @@ public class GameService {
 
         Player newCurrent = game.getCurrentPlayer();
         if (newCurrent != null) recordActivity(gameId, newCurrent.getId());
+        if (game.isBotGameStepMode()) {
+            prepareNextStepDecision(game, gameId);
+            game.recordStepSnapshot();
+        }
         System.out.println("New round started. State: " + game.getState() + ", Current player: "
                 + (newCurrent != null ? newCurrent.getName() : "none") + ", Dealer: "
                 + (game.getDealer() != null ? game.getDealer().getName() : "none"));
@@ -474,6 +495,7 @@ public class GameService {
         game.setLastActionType(BidType.DOUBT);
 
         hardAIService.learnFromReveal(game);
+        if (sphinxBotService != null) sphinxBotService.learnFromReveal(game);
 
         // Add the DOUBT action to current hand history
         Bid doubtAction = new Bid(doubtingPlayerId, 0, 0, BidType.DOUBT);
@@ -551,6 +573,9 @@ public class GameService {
             scheduleEnableContinue(gameId);
         }
 
+        // Record authoritative results after gameWinner/round state is final.
+        game.recordRevealStats();
+
         // Re-broadcast so clients see updated dealer / turn after elimination
         broadcastGameUpdate(gameId);
 
@@ -610,6 +635,7 @@ public class GameService {
             game.setLastActionType(BidType.SPOT_ON);
 
             hardAIService.learnFromReveal(game);
+        if (sphinxBotService != null) sphinxBotService.learnFromReveal(game);
 
             // Add the SPOT_ON action to current hand history
             Bid spotOnAction = new Bid(spotOnPlayerId, 0, 0, BidType.SPOT_ON);
@@ -672,6 +698,7 @@ public class GameService {
             game.setLastActionType(BidType.SPOT_ON);
 
             hardAIService.learnFromReveal(game);
+        if (sphinxBotService != null) sphinxBotService.learnFromReveal(game);
 
             // Add the SPOT_ON action to current hand history
             Bid spotOnAction = new Bid(spotOnPlayerId, 0, 0, BidType.SPOT_ON);
@@ -746,6 +773,9 @@ public class GameService {
                 scheduleEnableContinue(gameId);
             }
         }
+
+        // Record authoritative results after gameWinner/round state is final.
+        game.recordRevealStats();
 
         // Re-broadcast so clients see updated dealer / turn after spot-on resolution
         broadcastGameUpdate(gameId);
@@ -890,12 +920,28 @@ public class GameService {
             GameMode gameMode, Integer startingDiceCount, Boolean botGame, Integer botGameDelayMs,
             Boolean simulate, Integer simulateMsPerMove) {
         return updateGameSettings(gameId, requestingPlayerId, gameMode, startingDiceCount,
-                botGame, botGameDelayMs, simulate, simulateMsPerMove, null);
+                botGame, botGameDelayMs, simulate, null, simulateMsPerMove, null);
     }
 
     public Game updateGameSettings(String gameId, String requestingPlayerId,
             GameMode gameMode, Integer startingDiceCount, Boolean botGame, Integer botGameDelayMs,
             Boolean simulate, Integer simulateMsPerMove, Integer simulateGameCount) {
+        return updateGameSettings(gameId, requestingPlayerId, gameMode, startingDiceCount,
+                botGame, botGameDelayMs, simulate, null, simulateMsPerMove, simulateGameCount);
+    }
+
+    public Game updateGameSettings(String gameId, String requestingPlayerId,
+            GameMode gameMode, Integer startingDiceCount, Boolean botGame, Integer botGameDelayMs,
+            Boolean simulate, Boolean simulateHeadless, Integer simulateMsPerMove, Integer simulateGameCount) {
+        return updateGameSettings(gameId, requestingPlayerId, gameMode, startingDiceCount,
+                botGame, botGameDelayMs, simulate, simulateHeadless, simulateMsPerMove,
+                simulateGameCount, null);
+    }
+
+    public Game updateGameSettings(String gameId, String requestingPlayerId,
+            GameMode gameMode, Integer startingDiceCount, Boolean botGame, Integer botGameDelayMs,
+            Boolean simulate, Boolean simulateHeadless, Integer simulateMsPerMove, Integer simulateGameCount,
+            Boolean botGameStepMode) {
         Game game = getGame(gameId);
         if (game.getState() != GameState.WAITING_FOR_PLAYERS) {
             throw new IllegalArgumentException("Can only change game settings in the lobby");
@@ -920,8 +966,14 @@ public class GameService {
         if (botGameDelayMs != null) {
             game.setBotGameDelayMs(botGameDelayMs);
         }
+        if (botGameStepMode != null) {
+            game.setBotGameStepMode(botGameStepMode);
+        }
         if (simulate != null) {
             game.setSimulate(simulate);
+        }
+        if (simulateHeadless != null) {
+            game.setSimulateHeadless(simulateHeadless);
         }
         if (simulateMsPerMove != null) {
             game.setSimulateMsPerMove(simulateMsPerMove);
@@ -1551,11 +1603,75 @@ public class GameService {
             }
             game.setSimulationPaused(false);
             game.setSimulationPausedAtMs(0);
-            if (game.getState() == GameState.GAME_ENDED) {
+            if (game.getState() == GameState.GAME_ENDED && !isHeadlessSimulation(game)
+                    && !simulationLoopsRunning.contains(gameId)) {
                 scheduleSimulatedRestart(game, gameId);
             }
         }
-        broadcastGameUpdate(gameId);
+        if (isHeadlessSimulation(game)) {
+            broadcastGameUpdateNow(gameId);
+        } else {
+            broadcastGameUpdate(gameId);
+        }
+        return getGameResponse(gameId);
+    }
+
+
+    /** Manual forward/back step for bot games in step mode. */
+    public GameResponse stepBotGame(String gameId, String playerId, int direction) {
+        Game game = getGame(gameId);
+        if (!game.isBotGame() || !game.isBotGameStepMode()) {
+            throw new IllegalArgumentException("Game is not in bot step mode");
+        }
+        if (direction != -1 && direction != 1) {
+            throw new IllegalArgumentException("Direction must be -1 or 1");
+        }
+        synchronized (game) {
+            if (direction < 0) {
+                if (!game.stepBack()) {
+                    throw new IllegalArgumentException("Already at the first step");
+                }
+                broadcastGameUpdate(gameId);
+                return getGameResponse(gameId);
+            }
+            if (game.stepForwardInHistory()) {
+                broadcastGameUpdate(gameId);
+                return getGameResponse(gameId);
+            }
+            if (game.getState() == GameState.GAME_ENDED) {
+                return getGameResponse(gameId);
+            }
+            if (game.getState() == GameState.ROUND_ENDED) {
+                startNewRound(gameId);
+                return getGameResponse(gameId);
+            }
+            if (game.getState() != GameState.IN_PROGRESS) {
+                throw new IllegalArgumentException("Game is not in progress");
+            }
+            if (game.isShowAllDice()) {
+                game.setCanContinue(true);
+                continueGame(gameId);
+                return getGameResponse(gameId);
+            }
+            Player current = game.getCurrentPlayer();
+            if (current == null || !current.isAI()) {
+                throw new IllegalArgumentException("No bot turn to step");
+            }
+            String aiType = effectiveAiType(game, current);
+            PendingBotDecision pending = game.getPendingBotDecision();
+            AIActionChoice choice;
+            if (pending != null && current.getId().equals(pending.getPlayerId())) {
+                choice = new AIActionChoice(pending.getAction(), pending.getQuantity(),
+                        pending.getFaceValue(), null, List.of());
+            } else {
+                choice = chooseAIAction(game, current, aiType);
+                recordAiDecisionInfo(game, current, aiType, choice);
+            }
+            applyHeadlessAction(game, gameId, current, choice);
+            prepareNextStepDecision(game, gameId);
+            game.recordStepSnapshot();
+            broadcastGameUpdate(gameId);
+        }
         return getGameResponse(gameId);
     }
 
@@ -1622,6 +1738,10 @@ public class GameService {
         }
         prepareStart(game);
 
+        if (isHeadlessSimulation(game)) {
+            startHeadlessSimulation(game, gameId);
+            return;
+        }
         game.setState(GameState.COUNTDOWN);
         game.setCountdownEndTime(System.currentTimeMillis() + 3000L);
         broadcastGameUpdate(gameId);
@@ -1649,8 +1769,11 @@ public class GameService {
         // OefaBot's 1v1 limit counts the players who will actually play:
         // in a bot game that is the bots (humans will be spectators).
         assertOefaStartEligible(game, game.getPlayers().stream().filter(Player::isAI).toList());
-        // A fresh simulation run: reset the completed-games counter and pause state.
+        // A fresh simulation run: reset the completed-games counter, results and pause state.
         game.setSimulateGamesCompleted(0);
+        if (game.isSimulate()) {
+            game.resetPlayerStats();
+        }
         game.setSimulationPaused(false);
         game.setSimulationPausedAtMs(0);
         game.moveHumanPlayersToSpectators();
@@ -1666,6 +1789,10 @@ public class GameService {
         }
         prepareStart(game);
 
+        if (isHeadlessSimulation(game)) {
+            startHeadlessSimulation(game, gameId);
+            return;
+        }
         game.setState(GameState.COUNTDOWN);
         game.setCountdownEndTime(System.currentTimeMillis() + 3000L);
         broadcastGameUpdate(gameId);
@@ -1673,48 +1800,71 @@ public class GameService {
         scheduleForGame(gameId, 3000, () -> doActualStart(gameId));
     }
 
+    private void initializeGameForStart(Game game, String gameId) {
+        synchronized (game) {
+            for (Player player : game.getPlayers()) {
+                player.setWinTokens(0);
+                player.resetForRound(game.getStartingDiceCount());
+                player.rollDice(game.getStartingDiceCount());
+            }
+            game.setWinner(null);
+            game.setGameWinner(null);
+            game.setDealerIndex(0);
+            game.setRoundStartDealerIndex(0);
+            game.setCurrentPlayerIndex(0);
+            game.setState(GameState.IN_PROGRESS);
+            game.setWaitingForPlayers(false);
+            game.setCurrentBid(null);
+            game.setPreviousBid(null);
+            // Clear the previous game's reveal state: without this a restarted
+            // game stays frozen on showAllDice (AI turns skip while revealed).
+            game.setShowAllDice(false);
+            game.setCanContinue(false);
+            game.setPlayersContinued(new ArrayList<>());
+            game.clearCurrentHandBidHistory();
+            game.setPreviousRoundPlayers(new ArrayList<>());
+            game.setLastActualCount(null);
+            game.setLastBidQuantity(null);
+            game.setLastBidFaceValue(null);
+            game.setLastBidPlayerId(null);
+            game.setLastEliminatedPlayerId(null);
+            game.setLastActionPlayerId(null);
+            game.setLastActionType(null);
+            game.setEliminatedPlayers(new ArrayList<>());
+            game.setRoundNumber(1);
+            game.incrementEpoch();
+            game.setSimulationStartedAtMs(System.currentTimeMillis());
+            game.setSimulationMoveCount(0);
+            game.setMultiplayer(true);
+            game.setMaxPlayers(4);
+            game.setCountdownEndTime(null);
+            if (game.isBotGameStepMode()) {
+                game.clearStepHistory();
+            }
+            Player initialCurrent = game.getCurrentPlayer();
+            if (initialCurrent != null) recordActivity(gameId, initialCurrent.getId());
+        }
+    }
+
     private void doActualStart(String gameId) {
         Game game = getGame(gameId);
         if (game == null || game.getState() != GameState.COUNTDOWN) {
             return;
         }
-        for (Player player : game.getPlayers()) {
-            player.setWinTokens(0);
-            player.resetForRound(game.getStartingDiceCount());
-            player.rollDice(game.getStartingDiceCount());
+        initializeGameForStart(game, gameId);
+        if (game.isBotGameStepMode()) {
+            prepareNextStepDecision(game, gameId);
+            game.resetStepHistory();
         }
-        game.setWinner(null);
-        game.setGameWinner(null);
-        game.setDealerIndex(0);
-        game.setRoundStartDealerIndex(0);
-        game.setCurrentPlayerIndex(0);
-        game.setState(GameState.IN_PROGRESS);
-        game.setWaitingForPlayers(false);
-        game.setCurrentBid(null);
-        game.setPreviousBid(null);
-        // Clear the previous game's reveal state: without this a restarted
-        // game stays frozen on showAllDice (AI turns skip while revealed).
-        game.setShowAllDice(false);
-        game.setCanContinue(false);
-        game.setPlayersContinued(new ArrayList<>());
-        game.clearCurrentHandBidHistory();
-        game.setLastActualCount(null);
-        game.setLastBidQuantity(null);
-        game.setLastBidFaceValue(null);
-        game.setLastBidPlayerId(null);
-        game.setLastEliminatedPlayerId(null);
-        game.setLastActionPlayerId(null);
-        game.setLastActionType(null);
-        game.setEliminatedPlayers(new ArrayList<>());
-        game.setRoundNumber(1);
-        game.incrementEpoch();
-        game.setSimulationStartedAtMs(System.currentTimeMillis());
-        game.setSimulationMoveCount(0);
-        game.setMultiplayer(true);
-        game.setMaxPlayers(4);
-        game.setCountdownEndTime(null);
-        Player initialCurrent = game.getCurrentPlayer();
-        if (initialCurrent != null) recordActivity(gameId, initialCurrent.getId());
+        boolean paced = shouldStartPacedSimulation(game);
+        if (paced && processingAITurns.add(gameId)) {
+            simulationLoopsRunning.add(gameId);
+            System.out.println(
+                    "START GAME COMPLETE: Game state=" + game.getState() + ", Players=" + game.getPlayers().size());
+            broadcastGameUpdate(gameId);
+            submitPacedSimulation(gameId, game);
+            return;
+        }
         System.out.println(
                 "START GAME COMPLETE: Game state=" + game.getState() + ", Players=" + game.getPlayers().size());
         broadcastGameUpdate(gameId);
@@ -1730,6 +1880,15 @@ public class GameService {
 
     // Broadcast updates for multiplayer
     public void broadcastGameUpdate(String gameId) {
+        // Results-only simulations suppress per-move broadcasts entirely; the
+        // final snapshot is sent explicitly when the run finishes.
+        if (headlessSimulationsRunning.contains(gameId)) {
+            return;
+        }
+        broadcastGameUpdateNow(gameId);
+    }
+
+    private void broadcastGameUpdateNow(String gameId) {
         try {
             GameResponse gameResponse = getGameResponse(gameId);
             messagingTemplate.convertAndSend("/topic/game/" + gameId,
@@ -1791,6 +1950,14 @@ public class GameService {
             scheduleSimulatedRestart(game, gameId);
         } else {
             game.passDealerToNextPlayer();
+            if (game.isBotGameStepMode()) {
+                // Step mode advances the next round only on manual forward steps.
+                return;
+            }
+            if (isHeadlessSimulation(game) || simulationLoopsRunning.contains(gameId)) {
+                // Simulation loops drive the next round themselves without timers.
+                return;
+            }
             long nextRoundDelay = game.isSimulate() ? simulateRevealPauseMs(game) : 8000L;
             System.out.println("Dealer button passed to next player: " + (game.getDealer() != null ? game.getDealer().getName() : "unknown"));
             System.out.println("Round won by: " + roundWinner.getName() + " with "
@@ -1803,6 +1970,14 @@ public class GameService {
         // Normal games: enable after 7s, auto-continue after 8s. Simulated
         // bot games scale these pauses down to a slice of the per-round target.
         Game scheduledGame = games.get(gameId);
+        if (scheduledGame != null && scheduledGame.isBotGameStepMode()) {
+            // Step mode reveals/continues only on manual step requests.
+            return;
+        }
+        if (isHeadlessSimulation(scheduledGame) || simulationLoopsRunning.contains(gameId)) {
+            // A simulation loop advances hands itself without timers.
+            return;
+        }
         boolean simulating = scheduledGame != null && scheduledGame.isSimulate();
         long enableDelay = simulating ? simulateRevealPauseMs(scheduledGame) : 7000L;
         long autoDelay = simulating ? enableDelay + 25L : 8000L;
@@ -1856,6 +2031,10 @@ public class GameService {
                     "🔄 CONTINUE: Setting showAllDice=false for game " + gameId + " at " + System.currentTimeMillis());
             game.setShowAllDice(false);
             game.setCanContinue(false);
+            if (game.isBotGameStepMode()) {
+                prepareNextStepDecision(game, gameId);
+                game.recordStepSnapshot();
+            }
             broadcastGameUpdate(gameId);
             System.out.println("🔄 CONTINUE: Broadcasted game update with showAllDice=false for game " + gameId);
         } else {
@@ -1891,6 +2070,11 @@ public class GameService {
                 continue;
             }
 
+            // Step-mode bot games only advance when a spectator steps manually.
+            if (game.isBotGameStepMode()) {
+                continue;
+            }
+
             // Skip if already processing this game's AI turn
             String gameId = game.getId();
             if (processingAITurns.contains(gameId)) {
@@ -1918,6 +2102,7 @@ public class GameService {
                 case "HARD_AI" -> hardAIService.canAIAct(gameId, game.getRoundNumber(), currentPlayer.getId());
                 case "MEDIUM_AI" -> mediumAIService.canAIAct(gameId, game.getRoundNumber(), currentPlayer.getId());
                 case "OEFA_BOT" -> oefaBotService.canAIAct(gameId, game.getRoundNumber(), currentPlayer.getId());
+                case "SPHINX_BOT" -> sphinxBotService.canAIAct(gameId, game.getRoundNumber(), currentPlayer.getId());
                 default -> easyAIService.canAIAct(gameId, game.getRoundNumber(), currentPlayer.getId());
             };
 
@@ -1932,6 +2117,7 @@ public class GameService {
                 case "HARD_AI" -> hardAIService.canActAfterRoundEnd(gameId, game.isShowAllDice());
                 case "MEDIUM_AI" -> mediumAIService.canActAfterRoundEnd(gameId, game.isShowAllDice());
                 case "OEFA_BOT" -> oefaBotService.canActAfterRoundEnd(gameId, game.isShowAllDice());
+                case "SPHINX_BOT" -> sphinxBotService.canActAfterRoundEnd(gameId, game.isShowAllDice());
                 default -> easyAIService.canActAfterRoundEnd(gameId, game.isShowAllDice());
             };
 
@@ -1967,10 +2153,10 @@ public class GameService {
         }
     }
 
-    /** Easy: "AI ", Medium: "🧠AI ", Hard: "🎯AI ", OefaBot: "OefaBot" (exact bot name). */
+    /** Easy: "AI ", Medium: "🧠AI ", Hard: "🎯AI ", OefaBot: "OefaBot", SphinxBot: "SphinxBot". */
     static boolean isAiPlayerName(String name) {
         return name != null && (name.startsWith("AI ") || name.startsWith("🧠AI ") || name.startsWith("🎯AI ")
-                || name.startsWith("OefaBot"));
+                || name.startsWith("OefaBot") || name.startsWith(SphinxBotService.NAME));
     }
 
     /** Resolve AI type from name prefix. Hard checked before Easy since both could match poorly. */
@@ -1980,6 +2166,9 @@ public class GameService {
         }
         if (name.startsWith("OefaBot")) {
             return OefaBotService.AI_TYPE;
+        }
+        if (name.startsWith(SphinxBotService.NAME)) {
+            return SphinxBotService.AI_TYPE;
         }
         if (name.startsWith("🎯AI ")) {
             return "HARD_AI";
@@ -1996,6 +2185,9 @@ public class GameService {
     private static String aiTypeLabel(String aiType) {
         if (OefaBotService.AI_TYPE.equals(aiType)) {
             return "OefaBot";
+        }
+        if (SphinxBotService.AI_TYPE.equals(aiType)) {
+            return "SphinxBot";
         }
         if ("HARD_AI".equals(aiType)) {
             return "Hard";
@@ -2016,34 +2208,461 @@ public class GameService {
         if (OefaBotService.AI_TYPE.equals(aiType) && !OefaBotService.isEligible(game)) {
             return "MEDIUM_AI";
         }
+        if (SphinxBotService.AI_TYPE.equals(aiType) && !SphinxBotService.isEligible(game)) {
+            return "HARD_AI";
+        }
         return aiType;
     }
 
     // ── Simulate pacing (seconds per move) ──────────────────────────────
 
+    private static boolean isHeadlessSimulation(Game game) {
+        // Simulation and results-only are one combined mode: simulating always
+        // runs headless (instant, no per-move broadcasts or pacing).
+        return game != null && game.isBotGame() && game.isSimulate();
+    }
+
     /** Reveal/next-round pause while simulating: half a move, capped. */
     private static long simulateRevealPauseMs(Game game) {
-        return Math.max(20L, Math.min(300L, game.getSimulateMsPerMove() / 2L));
+        return Math.max(1L, Math.min(300L, game.getSimulateMsPerMove() / 2L));
     }
 
     /** Pause between a finished simulated game and its auto-restart: one move's worth. */
     private static long simulateRestartPauseMs(Game game) {
-        return Math.max(50L, Math.min(1000L, (long) game.getSimulateMsPerMove()));
+        return Math.max(1L, Math.min(1000L, (long) game.getSimulateMsPerMove()));
+    }
+
+    private record AIActionChoice(String action, Integer quantity, Integer faceValue,
+                                  String summary, List<String> details) {
+        AIActionChoice(String action, Integer quantity, Integer faceValue) {
+            this(action, quantity, faceValue, null, List.of());
+        }
+    }
+
+    private AIActionChoice chooseAIAction(Game game, Player aiPlayer, String aiType) {
+        if ("OEFA_BOT".equals(aiType)) {
+            OefaBotService.AIAction action = oefaBotService.generateAction(game, aiPlayer);
+            return new AIActionChoice(action.getAction(), action.getQuantity(), action.getFaceValue(),
+                    action.getSummary(), action.getDetails());
+        }
+        if ("SPHINX_BOT".equals(aiType)) {
+            SphinxBotService.AIAction action = sphinxBotService.generateAction(game, aiPlayer);
+            return new AIActionChoice(action.getAction(), action.getQuantity(), action.getFaceValue(),
+                    action.getSummary(), action.getDetails());
+        }
+        if ("HARD_AI".equals(aiType)) {
+            HardAIService.AIAction action = hardAIService.generateOptimalAction(game, aiPlayer);
+            return new AIActionChoice(action.getAction(), action.getQuantity(), action.getFaceValue(),
+                    action.getSummary(), action.getDetails());
+        }
+        if ("MEDIUM_AI".equals(aiType)) {
+            MediumAIService.AIAction action = mediumAIService.generateEducatedAction(game, aiPlayer);
+            return new AIActionChoice(action.getAction(), action.getQuantity(), action.getFaceValue());
+        }
+        EasyAIService.AIAction action = easyAIService.generateRandomAction(
+                game.getCurrentBid(),
+                game.getPlayers().size(),
+                game.getRoundNumber(),
+                game.totalActiveDiceCount());
+        return new AIActionChoice(action.getAction(), action.getQuantity(), action.getFaceValue());
+    }
+
+    /** Save detailed decision info for the explainable bots (Hard, Sphinx, Oefa). */
+    private static void recordAiDecisionInfo(Game game, Player player, String aiType, AIActionChoice choice) {
+        AiDecisionInfo info = decisionInfoFor(player, aiType, choice, false);
+        if (info != null) {
+            game.setLastAiDecision(info);
+        }
+    }
+
+    private static AiDecisionInfo decisionInfoFor(Player player, String aiType, AIActionChoice choice,
+                                                  boolean fallbackSummary) {
+        if (choice == null) return null;
+        boolean explained = choice.summary() != null || !choice.details().isEmpty();
+        if (!explained && !fallbackSummary) return null;
+        String action = switch (choice.action() != null ? choice.action() : "") {
+            case "bid" -> "BID";
+            case "doubt" -> "DOUBT";
+            case "spotOn" -> "SPOT_ON";
+            default -> String.valueOf(choice.action()).toUpperCase();
+        };
+        String summary = choice.summary();
+        if (summary == null || summary.isBlank()) {
+            String actionText = action;
+            if ("BID".equals(action) && choice.quantity() != null && choice.faceValue() != null) {
+                actionText = "BID " + choice.quantity() + "×" + choice.faceValue();
+            }
+            summary = player.getName() + ": " + actionText;
+        }
+        return new AiDecisionInfo(
+                player.getId(), player.getName(), aiType, action,
+                choice.quantity(), choice.faceValue(), summary, choice.details());
+    }
+
+    /**
+     * Step mode: compute and cache the current bot's next decision so the UI
+     * can dump its values before the user advances, and so pressing Step
+     * executes exactly the previewed move.
+     */
+    private AIActionChoice prepareNextStepDecision(Game game, String gameId) {
+        if (!game.isBotGameStepMode()) return null;
+        if (game.getState() != GameState.IN_PROGRESS || game.isShowAllDice()) {
+            game.setPendingBotDecision(null);
+            return null;
+        }
+        Player current = game.getCurrentPlayer();
+        if (current == null || !current.isAI()) {
+            game.setPendingBotDecision(null);
+            return null;
+        }
+        String aiType = effectiveAiType(game, current);
+        AIActionChoice choice = chooseAIAction(game, current, aiType);
+        game.setPendingBotDecision(new PendingBotDecision(
+                current.getId(), current.getName(), aiType,
+                choice.action(), choice.quantity(), choice.faceValue()));
+        AiDecisionInfo info = decisionInfoFor(current, aiType, choice, true);
+        if (info != null) {
+            game.setLastAiDecision(info);
+        }
+        return choice;
+    }
+
+    /**
+     * Run a results-only (headless) simulation: no countdown, no per-move
+     * broadcasts, no pacing sleeps, and no UI timers. Games are played
+     * back-to-back on the AI executor until exactly the configured number
+     * have finished. Only the final snapshot is broadcast.
+     */
+    private void startHeadlessSimulation(Game game, String gameId) {
+        if (!processingAITurns.add(gameId)) {
+            return;
+        }
+        headlessSimulationsRunning.add(gameId);
+        simulationLoopsRunning.add(gameId);
+        // Initialize synchronously so the start response already carries
+        // IN_PROGRESS (allowing the lobby to transition immediately).
+        initializeGameForStart(game, gameId);
+        try {
+            aiTurnExecutor.execute(() -> {
+                try {
+                    runHeadlessSimulation(gameId, game);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    System.err.println("Headless simulation interrupted for " + gameId);
+                } catch (Exception e) {
+                    System.err.println("Headless simulation failed for " + gameId + ": " + e.getMessage());
+                    e.printStackTrace();
+                } finally {
+                    headlessSimulationsRunning.remove(gameId);
+                    simulationLoopsRunning.remove(gameId);
+                    processingAITurns.remove(gameId);
+                    broadcastGameUpdateNow(gameId);
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            // Executor saturated: clean up and leave the game in the lobby-safe ended state.
+            headlessSimulationsRunning.remove(gameId);
+            simulationLoopsRunning.remove(gameId);
+            processingAITurns.remove(gameId);
+            if (games.get(gameId) == game) {
+                game.setSimulationPaused(true);
+            }
+            broadcastGameUpdateNow(gameId);
+            System.err.println("Headless simulation executor saturated for " + gameId);
+        }
+    }
+
+    private boolean shouldStartPacedSimulation(Game game) {
+        // Simulations are always results-only and driven by the headless loop.
+        return false;
+    }
+
+    private void submitPacedSimulation(String gameId, Game game) {
+        try {
+            aiTurnExecutor.execute(() -> {
+                try {
+                    runPacedSimulation(gameId, game);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    System.err.println("Paced simulation interrupted for " + gameId);
+                } catch (Exception e) {
+                    System.err.println("Paced simulation failed for " + gameId + ": " + e.getMessage());
+                    e.printStackTrace();
+                } finally {
+                    simulationLoopsRunning.remove(gameId);
+                    processingAITurns.remove(gameId);
+                    broadcastGameUpdateNow(gameId);
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            simulationLoopsRunning.remove(gameId);
+            processingAITurns.remove(gameId);
+            System.err.println("Paced simulation executor saturated for " + gameId);
+        }
+    }
+
+    private void runPacedSimulation(String gameId, Game game) throws InterruptedException {
+        while (games.get(gameId) == game && game.isBotGame() && game.isSimulate()
+                && !game.isSimulateHeadless()) {
+            while (game.isSimulationPaused() && games.get(gameId) == game) {
+                Thread.sleep(20);
+            }
+            if (games.get(gameId) != game) {
+                return;
+            }
+            if (game.getSimulateGamesCompleted() >= game.getSimulateGameCount()) {
+                return;
+            }
+            if (game.getState() == GameState.ROUND_ENDED) {
+                synchronized (game) {
+                    if (game.getState() == GameState.ROUND_ENDED) {
+                        startNewRound(gameId);
+                    }
+                }
+                broadcastGameUpdate(gameId);
+                continue;
+            }
+            if (game.getState() == GameState.GAME_ENDED) {
+                long restartPause = simulateRestartPauseMs(game);
+                if (restartPause > 0) {
+                    Thread.sleep(restartPause);
+                }
+                if (games.get(gameId) != game) {
+                    return;
+                }
+                if (game.isSimulationPaused()) {
+                    continue;
+                }
+                game.setState(GameState.COUNTDOWN);
+                game.setCountdownEndTime(System.currentTimeMillis() + simulateRevealPauseMs(game));
+                broadcastGameUpdate(gameId);
+                long countdownPause = simulateRevealPauseMs(game);
+                if (countdownPause > 0) {
+                    Thread.sleep(countdownPause);
+                }
+                if (games.get(gameId) != game) {
+                    return;
+                }
+                if (game.isSimulationPaused()) {
+                    continue;
+                }
+            }
+            if (game.getState() != GameState.IN_PROGRESS) {
+                initializeGameForStart(game, gameId);
+                broadcastGameUpdate(gameId);
+            }
+            playPacedGame(gameId, game);
+        }
+    }
+
+    private void playPacedGame(String gameId, Game game) throws InterruptedException {
+        int movesThisGame = 0;
+        int maxMovesPerGame = 250_000;
+        while (games.get(gameId) == game && game.getState() == GameState.IN_PROGRESS) {
+            if (game.isSimulationPaused()) {
+                return;
+            }
+            if (++movesThisGame > maxMovesPerGame) {
+                throw new IllegalStateException("Paced simulation exceeded move limit for " + gameId);
+            }
+            if (game.isShowAllDice()) {
+                long revealPause = simulateRevealPauseMs(game);
+                if (revealPause > 0) {
+                    Thread.sleep(revealPause);
+                }
+                if (games.get(gameId) != game || game.isSimulationPaused()) {
+                    return;
+                }
+                synchronized (game) {
+                    if (game.getState() == GameState.IN_PROGRESS && game.isShowAllDice()) {
+                        game.setCanContinue(true);
+                    }
+                }
+                broadcastGameUpdate(gameId);
+                long autoDelay = Math.min(25L, Math.max(1L, game.getSimulateMsPerMove() / 2L));
+                Thread.sleep(autoDelay);
+                if (games.get(gameId) != game || game.isSimulationPaused()) {
+                    return;
+                }
+                synchronized (game) {
+                    if (game.getState() == GameState.IN_PROGRESS && game.isShowAllDice()
+                            && game.isCanContinue()) {
+                        continueGame(gameId);
+                    }
+                }
+                broadcastGameUpdate(gameId);
+                continue;
+            }
+            Player current;
+            String aiType;
+            synchronized (game) {
+                if (game.getState() != GameState.IN_PROGRESS || game.isSimulationPaused()) {
+                    return;
+                }
+                current = game.getCurrentPlayer();
+                if (current == null || !current.isAI()) {
+                    throw new IllegalStateException("Paced simulation has no AI current player for " + gameId);
+                }
+                aiType = effectiveAiType(game, current);
+            }
+            AIActionChoice choice = chooseAIAction(game, current, aiType);
+            synchronized (game) {
+                if (game.getState() != GameState.IN_PROGRESS || game.isSimulationPaused()) {
+                    return;
+                }
+                recordAiDecisionInfo(game, current, aiType, choice);
+                applyHeadlessAction(game, gameId, current, choice);
+            }
+            broadcastGameUpdate(gameId);
+            if (game.isBotGame()) {
+                if (game.isSimulate()) {
+                    game.incrementSimulationMoveCount();
+                }
+                int pacingDelay = game.isSimulate()
+                        ? computeSimulateDelayMs(game)
+                        : game.getBotGameDelayMs();
+                if (pacingDelay > 0) {
+                    Thread.sleep(pacingDelay);
+                }
+            }
+            if (game.getState() == GameState.ROUND_ENDED) {
+                long revealPause = simulateRevealPauseMs(game);
+                if (revealPause > 0) {
+                    Thread.sleep(revealPause);
+                }
+                if (games.get(gameId) != game || game.isSimulationPaused()) {
+                    return;
+                }
+                synchronized (game) {
+                    if (game.getState() == GameState.ROUND_ENDED) {
+                        startNewRound(gameId);
+                    }
+                }
+                broadcastGameUpdate(gameId);
+            } else if (game.getState() == GameState.GAME_ENDED) {
+                return;
+            }
+        }
+    }
+
+    private void runHeadlessSimulation(String gameId, Game game) throws InterruptedException {
+        while (games.get(gameId) == game && game.isBotGame() && game.isSimulate()) {
+            // Cooperative pause support (also lets removal end the loop).
+            while (game.isSimulationPaused() && games.get(gameId) == game) {
+                Thread.sleep(20);
+            }
+            if (games.get(gameId) != game) {
+                return;
+            }
+            if (game.getSimulateGamesCompleted() >= game.getSimulateGameCount()) {
+                return;
+            }
+            if (game.getState() != GameState.IN_PROGRESS) {
+                initializeGameForStart(game, gameId);
+            }
+            playHeadlessGame(gameId, game);
+        }
+    }
+
+    private void playHeadlessGame(String gameId, Game game) {
+        int movesThisGame = 0;
+        int maxMovesPerGame = 250_000;
+        while (games.get(gameId) == game && game.getState() == GameState.IN_PROGRESS) {
+            if (game.isSimulationPaused()) {
+                return;
+            }
+            if (++movesThisGame > maxMovesPerGame) {
+                throw new IllegalStateException("Headless simulation exceeded move limit for " + gameId);
+            }
+            AIActionChoice choice;
+            String aiType;
+            Player current;
+            synchronized (game) {
+                if (game.getState() != GameState.IN_PROGRESS || game.isSimulationPaused()) {
+                    return;
+                }
+                if (game.isShowAllDice()) {
+                    game.setCanContinue(true);
+                    continueGame(gameId);
+                    if (game.getState() == GameState.ROUND_ENDED) {
+                        startNewRound(gameId);
+                    }
+                    continue;
+                }
+                current = game.getCurrentPlayer();
+                if (current == null || !current.isAI()) {
+                    throw new IllegalStateException("Headless simulation has no AI current player for " + gameId);
+                }
+                aiType = effectiveAiType(game, current);
+            }
+            choice = chooseAIAction(game, current, aiType);
+            synchronized (game) {
+                if (game.getState() != GameState.IN_PROGRESS || game.isSimulationPaused()) {
+                    return;
+                }
+                applyHeadlessAction(game, gameId, current, choice);
+                if (game.getState() == GameState.ROUND_ENDED) {
+                    startNewRound(gameId);
+                }
+            }
+        }
+    }
+
+    private void applyHeadlessAction(Game game, String gameId, Player player, AIActionChoice choice) {
+        try {
+            switch (choice.action()) {
+                case "bid" -> processBid(gameId, player.getId(), choice.quantity(), choice.faceValue());
+                case "doubt" -> processDoubt(gameId, player.getId());
+                case "spotOn" -> processSpotOn(gameId, player.getId());
+                default -> throw new IllegalArgumentException("Unknown AI action: " + choice.action());
+            }
+        } catch (RuntimeException e) {
+            // Defensive fallback: a bot must never stall a headless run on an invalid move.
+            fallbackHeadlessAction(game, gameId, player, e);
+        }
+    }
+
+    private void fallbackHeadlessAction(Game game, String gameId, Player player, RuntimeException cause) {
+        Bid currentBid = game.getCurrentBid();
+        try {
+            if (currentBid == null) {
+                int face = (int) (Math.random() * 6) + 1;
+                processBid(gameId, player.getId(), 1, face);
+            } else if (!player.getId().equals(currentBid.getPlayerId())) {
+                processDoubt(gameId, player.getId());
+            } else {
+                processSpotOn(gameId, player.getId());
+            }
+        } catch (RuntimeException fallbackFailure) {
+            throw new IllegalStateException("Headless AI action failed for " + player.getName()
+                    + " in " + gameId + ": " + cause.getMessage(), fallbackFailure);
+        }
     }
 
     private void scheduleSimulatedRestart(Game game, String gameId) {
-        if (!game.isBotGame() || !game.isSimulate() || game.isSimulationPaused()
+        if (!game.isBotGame() || !game.isSimulate()
+                || isHeadlessSimulation(game) || simulationLoopsRunning.contains(gameId)
+                || game.isSimulationPaused()
                 || game.getSimulateGamesCompleted() >= game.getSimulateGameCount()) {
             return;
         }
+        int expectedEpoch = game.getEpoch();
         scheduleForGame(gameId, simulateRestartPauseMs(game), () -> {
             Game current = games.get(gameId);
-            if (current != null && current.getState() == GameState.GAME_ENDED) {
-                try {
-                    restartEndedGame(gameId, current.getHostPlayerId());
-                } catch (Exception e) {
-                    System.err.println("Simulate auto-restart failed for " + gameId + ": " + e.getMessage());
-                }
+            if (current == null || current.getState() != GameState.GAME_ENDED) {
+                return;
+            }
+            if (current.isSimulationPaused() || isHeadlessSimulation(current)
+                    || simulationLoopsRunning.contains(gameId)
+                    || current.getEpoch() != expectedEpoch
+                    || !current.isSimulate() || !current.isBotGame()
+                    || current.getSimulateGamesCompleted() >= current.getSimulateGameCount()) {
+                return;
+            }
+            try {
+                restartEndedGame(gameId, current.getHostPlayerId());
+            } catch (Exception e) {
+                System.err.println("Simulate auto-restart failed for " + gameId + ": " + e.getMessage());
             }
         });
     }
@@ -2066,6 +2685,7 @@ public class GameService {
             case "HARD_AI" -> hardAIService.markAIAction(gameId, game.getRoundNumber(), aiPlayer.getId());
             case "MEDIUM_AI" -> mediumAIService.markAIAction(gameId, game.getRoundNumber(), aiPlayer.getId());
             case "OEFA_BOT" -> oefaBotService.markAIAction(gameId, game.getRoundNumber(), aiPlayer.getId());
+            case "SPHINX_BOT" -> sphinxBotService.markAIAction(gameId, game.getRoundNumber(), aiPlayer.getId());
             default -> easyAIService.markAIAction(gameId, game.getRoundNumber(), aiPlayer.getId());
         }
 
@@ -2078,6 +2698,7 @@ public class GameService {
                 case "HARD_AI" -> hardAIService.getThinkingDelay(isFirstTurn);
                 case "MEDIUM_AI" -> mediumAIService.getThinkingDelay(isFirstTurn);
                 case "OEFA_BOT" -> oefaBotService.getThinkingDelay(isFirstTurn);
+                case "SPHINX_BOT" -> sphinxBotService.getThinkingDelay(isFirstTurn);
                 default -> easyAIService.getThinkingDelay(isFirstTurn);
             };
 
@@ -2088,35 +2709,11 @@ public class GameService {
             Thread.sleep(thinkingDelay);
 
             // Generate AI action
-            String actionType;
-            Integer quantity = null;
-            Integer faceValue = null;
-
-            if ("OEFA_BOT".equals(aiType)) {
-                OefaBotService.AIAction action = oefaBotService.generateAction(game, aiPlayer);
-                actionType = action.getAction();
-                quantity = action.getQuantity();
-                faceValue = action.getFaceValue();
-            } else if ("HARD_AI".equals(aiType)) {
-                HardAIService.AIAction action = hardAIService.generateOptimalAction(game, aiPlayer);
-                actionType = action.getAction();
-                quantity = action.getQuantity();
-                faceValue = action.getFaceValue();
-            } else if ("MEDIUM_AI".equals(aiType)) {
-                MediumAIService.AIAction action = mediumAIService.generateEducatedAction(game, aiPlayer);
-                actionType = action.getAction();
-                quantity = action.getQuantity();
-                faceValue = action.getFaceValue();
-            } else {
-                EasyAIService.AIAction action = easyAIService.generateRandomAction(
-                        game.getCurrentBid(),
-                        game.getPlayers().size(),
-                        game.getRoundNumber(),
-                        game.totalActiveDiceCount());
-                actionType = action.getAction();
-                quantity = action.getQuantity();
-                faceValue = action.getFaceValue();
-            }
+            AIActionChoice choice = chooseAIAction(game, aiPlayer, aiType);
+            String actionType = choice.action();
+            Integer quantity = choice.quantity();
+            Integer faceValue = choice.faceValue();
+            recordAiDecisionInfo(game, aiPlayer, aiType, choice);
 
             System.out.println("🤖 " + label + " AI " + aiPlayer.getName() + " chooses: " + actionType);
 

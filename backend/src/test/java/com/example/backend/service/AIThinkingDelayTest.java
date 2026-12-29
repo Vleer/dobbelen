@@ -40,5 +40,7 @@ class AIThinkingDelayTest {
         assertEquals(0, createHardAI().getThinkingDelay(false));
         assertEquals(0, new OefaBotService().getThinkingDelay(true));
         assertEquals(0, new OefaBotService().getThinkingDelay(false));
+        assertEquals(0, new SphinxBotService().getThinkingDelay(true));
+        assertEquals(0, new SphinxBotService().getThinkingDelay(false));
     }
 }

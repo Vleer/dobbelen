@@ -85,6 +85,8 @@ public class OefaBotService {
         private final String action; // "bid", "doubt", "spotOn"
         private Integer quantity;
         private Integer faceValue;
+        private String summary;
+        private List<String> details = List.of();
 
         public AIAction(String action) {
             this.action = action;
@@ -96,9 +98,20 @@ public class OefaBotService {
             this.faceValue = faceValue;
         }
 
+        public AIAction(String action, Integer quantity, Integer faceValue,
+                        String summary, List<String> details) {
+            this.action = action;
+            this.quantity = quantity;
+            this.faceValue = faceValue;
+            this.summary = summary;
+            this.details = details != null ? List.copyOf(details) : List.of();
+        }
+
         public String getAction() { return action; }
         public Integer getQuantity() { return quantity; }
         public Integer getFaceValue() { return faceValue; }
+        public String getSummary() { return summary; }
+        public List<String> getDetails() { return details; }
     }
 
     private final Map<String, AIActionRecord> aiActionTracker = new ConcurrentHashMap<>();
@@ -240,21 +253,39 @@ public class OefaBotService {
         }
         int role = raises.size() % 2;
 
+        boolean explain = !game.isSimulate();
+        List<String> details = new ArrayList<>();
+        List<Integer> sortedDice = new ArrayList<>(myDice);
+        Collections.sort(sortedDice);
+        int handIndex = -1;
+        if (sortedDice.size() == 3) {
+            Integer idx = HAND_INDICES.get(sortedDice.get(0) + "," + sortedDice.get(1) + "," + sortedDice.get(2));
+            if (idx != null) handIndex = idx;
+        }
+        if (explain) details.add(String.format("OefaBot lookup: own dice=%s (sorted %s), role=%s (move #%d in hand), handIndex=%d, bid mask=%s.",
+                myDice, sortedDice, role == 0 ? "A/opener" : "B/responder", raises.size() + 1, handIndex, mask));
+        if (explain) details.add(String.format("Context: current bid=%s, total dice=%d, history entries=%d.",
+                game.getCurrentBid() == null ? "none" : game.getCurrentBid().getQuantity() + "×" + game.getCurrentBid().getFaceValue(),
+                Math.max(1, game.totalActiveDiceCount()), history.size()));
+
         List<double[]> row = null;
-        if (policies != null && myDice.size() == 3) {
-            List<Integer> sorted = new ArrayList<>(myDice);
-            Collections.sort(sorted);
-            Integer handIndex = HAND_INDICES.get(sorted.get(0) + "," + sorted.get(1) + "," + sorted.get(2));
-            if (handIndex != null) {
-                row = policies.get(role).get(handIndex + "/" + mask);
+        String rowSource = "table row";
+        if (policies != null && myDice.size() == 3 && handIndex >= 0) {
+            row = policies.get(role).get(handIndex + "/" + mask);
+            if (row == null || row.isEmpty()) {
+                rowSource = "default behavior";
             }
+        } else {
+            rowSource = policies == null ? "hardcoded fallback" : "default behavior";
         }
         if (row == null || row.isEmpty()) {
             if (defaultOpening != null) {
                 row = (mask.signum() == 0 ? defaultOpening.get(role) : defaultAfterBid.get(role));
+                if (!"hardcoded fallback".equals(rowSource)) rowSource = "default " + (mask.signum() == 0 ? "opening" : "after-bid");
             } else {
                 // Strategy table failed to load: original defaults, hardcoded.
                 row = List.of(mask.signum() == 0 ? new double[] { 4, 1.0 } : new double[] { LIAR, 1.0 });
+                rowSource = "hardcoded fallback";
             }
         }
 
@@ -266,43 +297,78 @@ public class OefaBotService {
         // original +6 positions) can leave table actions stranded below the
         // current bid, so illegals are skipped during the draw.
         List<double[]> legal = new ArrayList<>();
+        int droppedIllegal = 0;
         for (double[] entry : row) {
             int action = (int) entry[0];
             if (isLegal(action, currentBid, totalDice)) {
                 legal.add(entry);
+            } else {
+                droppedIllegal++;
             }
         }
+        if (explain) details.add(String.format("Strategy distribution source=%s, row options=%d, legal=%d, dropped illegal=%d.",
+                rowSource, row.size(), legal.size(), droppedIllegal));
         if (legal.isEmpty()) {
             // Nothing from the table fits anymore: doubt a standing bid, else
             // open low on our best face.
             if (currentBid != null) {
-                return new AIAction("doubt");
+                if (explain) details.add("No table action was legal anymore, so the off-table fallback is DOUBT the standing bid.");
+                String summary = "OefaBot: DOUBT — no legal table action remained";
+                return new AIAction("doubt", null, null, summary, details);
             }
             int face = bestFace(myDice);
-            return new AIAction("bid", 1, face);
+            if (explain) details.add("No table action was legal and there is no bid, so the off-table fallback opens 1×" + face + " on its best face.");
+            String summary = "OefaBot: BID 1×" + face + " — off-table opening fallback";
+            return new AIAction("bid", 1, face, summary, details);
         }
 
         double mass = 0;
         for (double[] entry : legal) mass += entry[1];
-        double draw = random.nextDouble() * mass;
+        if (explain) details.add("Legal action probabilities from the optimal strategy table:");
+        for (int i = 0; i < legal.size() && i < 20; i++) {
+            double[] entry = legal.get(i);
+            double pct = mass > 0 ? entry[1] / mass * 100 : 0;
+            if (explain) details.add(String.format("  %s — %.1f%% (weight %.4f)",
+                    actionLabel((int) entry[0]), pct, entry[1]));
+        }
+        if (explain && legal.size() > 20) details.add("  … " + (legal.size() - 20) + " more legal actions");
+
+        double roll = random.nextDouble() * mass;
+        double cursor = roll;
         int chosen = (int) legal.get(legal.size() - 1)[0];
         for (double[] entry : legal) {
-            draw -= entry[1];
-            if (draw < 0) {
+            cursor -= entry[1];
+            if (cursor < 0) {
                 chosen = (int) entry[0];
                 break;
             }
         }
+        double chosenWeight = 0;
+        for (double[] entry : legal) {
+            if ((int) entry[0] == chosen) { chosenWeight = entry[1]; break; }
+        }
+        if (explain) details.add(String.format("Sampled from the distribution: roll %.4f / mass %.4f → chose %s (%.1f%% probability).",
+                roll, mass, actionLabel(chosen), mass > 0 ? chosenWeight / mass * 100 : 0));
 
+        String summary = String.format("OefaBot: %s — optimal table (%s, role %s)", actionLabel(chosen),
+                rowSource, role == 0 ? "A" : "B");
         if (chosen == LIAR) {
-            return new AIAction("doubt");
+            return new AIAction("doubt", null, null, summary, details);
         }
         if (chosen == SPOT_ON) {
-            return new AIAction("spotOn");
+            return new AIAction("spotOn", null, null, summary, details);
         }
         int quantity = chosen / 6 + 1;
         int face = chosen % 6 + 1;
-        return new AIAction("bid", quantity, face);
+        return new AIAction("bid", quantity, face, summary, details);
+    }
+
+    private static String actionLabel(int action) {
+        if (action == LIAR) return "DOUBT";
+        if (action == SPOT_ON) return "SPOT ON";
+        int quantity = action / 6 + 1;
+        int face = action % 6 + 1;
+        return "BID " + quantity + "×" + face;
     }
 
     static int encode(int quantity, int faceValue) {

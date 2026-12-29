@@ -4,6 +4,7 @@ import { audioService } from '../services/audioService';
 import { playHoverPop } from '../utils/hoverPop';
 import DiceSVG from './DiceSVG';
 import GameModeSelector from './GameModeSelector';
+import AiInfoModal, { AiQuestionButton, type AiDifficulty } from './AiInfoModal';
 import type { GameMode } from '../types/game';
 
 interface GameSetupProps {
@@ -28,22 +29,24 @@ const GameSetup: React.FC<GameSetupProps> = ({ onCreateGame, onMultiplayer, isLo
   const [username, setUsername] = useState('');
   const [playerNames, setPlayerNames] = useState<string[]>(['AI Henk', 'AI Jan']);
   const [newPlayerName, setNewPlayerName] = useState('');
-  type AiDifficulty = 'easy' | 'medium' | 'hard' | 'oefa';
+  type SetupAiDifficulty = AiDifficulty | 'oefa';
   const [aiCount, setAiCount] = useState(2);
-  const [aiDifficulty, setAiDifficulty] = useState<AiDifficulty>('easy');
+  const [aiDifficulty, setAiDifficulty] = useState<SetupAiDifficulty>('easy');
+  const [infoAi, setInfoAi] = useState<AiDifficulty | null>(null);
   const [gameMode, setGameMode] = useState<GameMode>('CLASSIC');
   const [diceCount, setDiceCount] = useState(5);
   // OefaBot is offered for Classic with 3 dice. Its 1v1 limit is only
   // enforced when the game starts (here: submitting creates/starts it),
   // so the option is never yanked away while configuring.
   const oefaEligible = gameMode === 'CLASSIC' && diceCount === 3;
+  const sphinxEligible = gameMode === 'CLASSIC';
 
   // Get a random Dutch name
   const getRandomDutchName = () => {
     return DUTCH_NAMES[Math.floor(Math.random() * DUTCH_NAMES.length)];
   };
 
-  const aiPrefix = (difficulty: AiDifficulty) => {
+  const aiPrefix = (difficulty: SetupAiDifficulty) => {
     if (difficulty === 'hard') return '🎯AI ';
     if (difficulty === 'medium') return '🧠AI ';
     return 'AI ';
@@ -51,6 +54,8 @@ const GameSetup: React.FC<GameSetupProps> = ({ onCreateGame, onMultiplayer, isLo
 
   /** OefaBot keeps its own name (numbered when there are several), no Dutch names. */
   const oefaName = (index: number) => (index <= 0 ? 'OefaBot' : `OefaBot ${index + 1}`);
+  /** SphinxBot also keeps its own numbered name, no Dutch names. */
+  const sphinxName = (index: number) => (index <= 0 ? 'SphinxBot' : `SphinxBot ${index + 1}`);
 
   const addPlayer = () => {
     if (newPlayerName.trim() && playerNames.length < 8) {
@@ -76,6 +81,10 @@ const GameSetup: React.FC<GameSetupProps> = ({ onCreateGame, onMultiplayer, isLo
           newPlayerNames.push(oefaName(i));
           continue;
         }
+        if (aiDifficulty === 'sphinx') {
+          newPlayerNames.push(sphinxName(i));
+          continue;
+        }
         let name;
         do {
           name = getRandomDutchName();
@@ -88,17 +97,21 @@ const GameSetup: React.FC<GameSetupProps> = ({ onCreateGame, onMultiplayer, isLo
   };
 
   // Update existing AI player names when difficulty changes
-  const updateAiDifficulty = (difficulty: AiDifficulty) => {
+  const updateAiDifficulty = (difficulty: SetupAiDifficulty) => {
     setAiDifficulty(difficulty);
     if (difficulty === 'oefa') {
       setPlayerNames(playerNames.map((_, i) => oefaName(i)));
       return;
     }
+    if (difficulty === 'sphinx') {
+      setPlayerNames(playerNames.map((_, i) => sphinxName(i)));
+      return;
+    }
     const usedNames = new Set<string>();
     const newPlayerNames = playerNames.map(name => {
       let baseName = name.replace(/^(AI |🧠AI |🎯AI )/, '');
-      if (baseName.startsWith('OefaBot')) {
-        // Leaving OefaBot: give the seat a fresh Dutch name under the new prefix.
+      if (baseName.startsWith('OefaBot') || baseName.startsWith('SphinxBot')) {
+        // Leaving a named bot: give the seat a fresh Dutch name under the new prefix.
         do {
           baseName = getRandomDutchName();
         } while (usedNames.has(baseName));
@@ -203,26 +216,35 @@ const GameSetup: React.FC<GameSetupProps> = ({ onCreateGame, onMultiplayer, isLo
             <label className="lobby-section-title block">
               AI Difficulty
             </label>
-            <div className={`grid gap-2 ${oefaEligible ? 'grid-cols-4' : 'grid-cols-3'}`}>
+            <div className={`grid gap-2 ${oefaEligible ? 'grid-cols-5' : sphinxEligible ? 'grid-cols-4' : 'grid-cols-3'}`}>
               {([
                 { id: 'easy', title: '🎲 Easy', sub: 'Random' },
                 { id: 'medium', title: '🧠 Medium', sub: 'Strategic' },
                 { id: 'hard', title: '🎯 Hard', sub: 'Optimal' },
+                ...(sphinxEligible
+                  ? [{ id: 'sphinx', title: '🔮 SphinxBot', sub: 'Blueprint' } as const]
+                  : []),
                 ...(oefaEligible
                   ? [{ id: 'oefa', title: '🤖 OefaBot', sub: 'Optimal 3×3' } as const]
                   : []),
               ] as const).map((option) => (
-                <button
-                  key={option.id}
-                  type="button"
-                  onClick={() => updateAiDifficulty(option.id)}
-                  className={`lobby-option interactive-press px-2 py-2.5 text-center ${
-                    aiDifficulty === option.id ? 'is-active' : ''
-                  }`}
-                >
-                  <div className="text-sm md:text-base font-extrabold">{option.title}</div>
-                  <div className="text-[10px] md:text-xs mt-0.5 opacity-75">{option.sub}</div>
-                </button>
+                <div key={option.id} className="relative min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => updateAiDifficulty(option.id)}
+                    className={`lobby-option interactive-press w-full px-2 py-2.5 text-center ${
+                      aiDifficulty === option.id ? 'is-active' : ''
+                    }`}
+                  >
+                    <div className="text-sm md:text-base font-extrabold">{option.title}</div>
+                    <div className="text-[10px] md:text-xs mt-0.5 opacity-75">{option.sub}</div>
+                  </button>
+                  <AiQuestionButton
+                    difficulty={option.id}
+                    onOpen={setInfoAi}
+                    className="absolute -top-1.5 -right-1.5 z-10 w-5 h-5 text-[10px]"
+                  />
+                </div>
               ))}
             </div>
           </div>
@@ -315,6 +337,7 @@ const GameSetup: React.FC<GameSetupProps> = ({ onCreateGame, onMultiplayer, isLo
           </p>
         </div>
       </div>
+      <AiInfoModal difficulty={infoAi} onClose={() => setInfoAi(null)} />
     </div>
   );
 };

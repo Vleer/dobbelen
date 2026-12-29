@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLanguage } from '../contexts/LanguageContext';
 import type { Game } from '../types/game';
 import {
+  emptyHandCounts,
   emptyPlayerStats,
   loadGameStats,
   HAND_TYPES,
@@ -15,6 +16,9 @@ interface BotGameStatsPanelProps {
   localPlayerId: string;
   animationsEnabled: boolean;
   onToggleAnimations: () => void;
+  resultsOnly?: boolean;
+  onBack?: () => void;
+  onGameUpdate?: (game: Game) => void;
 }
 
 const formatElapsed = (ms: number): string => {
@@ -35,9 +39,26 @@ const BotGameStatsPanel: React.FC<BotGameStatsPanelProps> = ({
   localPlayerId,
   animationsEnabled,
   onToggleAnimations,
+  resultsOnly = false,
+  onBack,
+  onGameUpdate,
 }) => {
   const { t } = useLanguage();
   const [tick, setTick] = useState(0);
+  const [stepBusy, setStepBusy] = useState(false);
+
+  const handleStep = async (direction: number) => {
+    if (stepBusy) return;
+    setStepBusy(true);
+    try {
+      const updated = await gameApi.stepBotGame(game.id, localPlayerId, direction);
+      onGameUpdate?.(updated);
+    } catch (e) {
+      console.error('Failed to step bot game:', e);
+    } finally {
+      setStepBusy(false);
+    }
+  };
 
   useEffect(() => {
     const interval = window.setInterval(() => setTick((v) => v + 1), 1000);
@@ -50,8 +71,24 @@ const BotGameStatsPanel: React.FC<BotGameStatsPanelProps> = ({
     [game.id, game, tick]
   );
 
-  const statsFor = (playerId: string, playerName: string): PlayerGameStats =>
-    stored[playerId] || emptyPlayerStats(playerId, playerName);
+  // Simulated runs use the server's authoritative cumulative stats: results
+  // stay exact even when fast updates would be missed by the client.
+  const serverStats = game.simulate ? game.playerStats : undefined;
+
+  const statsFor = (playerId: string, playerName: string): PlayerGameStats => {
+    if (serverStats) {
+      const raw = serverStats[playerId];
+      if (!raw) return emptyPlayerStats(playerId, playerName);
+      return {
+        ...emptyPlayerStats(playerId, playerName),
+        ...raw,
+        playerId,
+        playerName: raw.playerName || playerName,
+        hands: { ...emptyHandCounts(), ...(raw.hands || {}) },
+      };
+    }
+    return stored[playerId] || emptyPlayerStats(playerId, playerName);
+  };
 
   // Elapsed time of the current game (reset on every restart/epoch).
   const epochKey = `${game.id}:${game.epoch ?? 0}`;
@@ -65,10 +102,9 @@ const BotGameStatsPanel: React.FC<BotGameStatsPanelProps> = ({
     game.state === 'IN_PROGRESS' ? Date.now() - epochStartRef.current.startedAt : 0;
 
   const players = game.players;
-  const completedGames = players.reduce(
-    (sum, p) => sum + (statsFor(p.id, p.name).gamesWon || 0),
-    0
-  );
+  const completedGames = game.simulate
+    ? (game.simulateGamesCompleted ?? 0)
+    : players.reduce((sum, p) => sum + (statsFor(p.id, p.name).gamesWon || 0), 0);
   const totalHands =
     game.handSequence && game.handSequence > 0
       ? game.handSequence
@@ -183,23 +219,59 @@ const BotGameStatsPanel: React.FC<BotGameStatsPanelProps> = ({
 
   return (
     <div
-      className={`absolute inset-x-0 bottom-0 z-40 overflow-y-auto chat-scrollbar select-none ${
-        game.simulate ? 'max-h-[62dvh]' : 'max-h-[44dvh]'
-      }`}
+      className={
+        resultsOnly
+          ? 'relative w-full h-full overflow-y-auto chat-scrollbar select-none'
+          : `absolute inset-x-0 bottom-0 z-40 overflow-y-auto chat-scrollbar select-none ${
+              game.simulate ? 'max-h-[62dvh]' : 'max-h-[44dvh]'
+            }`
+      }
       style={{
         background:
-          'linear-gradient(180deg, color-mix(in srgb, var(--game-surface-strong) 88%, transparent), color-mix(in srgb, var(--game-surface-strong) 97%, black))',
-        borderTop: '1px solid var(--game-border-strong)',
+          'linear-gradient(180deg, color-mix(in srgb, var(--game-surface-strong) 94%, transparent), color-mix(in srgb, var(--game-surface-strong) 99%, black))',
+        borderTop: resultsOnly ? undefined : '1px solid var(--game-border-strong)',
         backdropFilter: 'blur(6px)',
       }}
     >
-      <div className="px-2.5 py-2 space-y-2 max-w-3xl mx-auto w-full">
+      <div className={`px-2.5 py-2 space-y-2 mx-auto w-full ${resultsOnly ? 'max-w-4xl p-3 md:p-5 space-y-3' : 'max-w-3xl'}`}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sticky top-0 py-1 -mx-1 px-1"
           style={{ backgroundColor: 'color-mix(in srgb, var(--game-surface-strong) 92%, transparent)' }}
         >
+          {resultsOnly && onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="lobby-btn lobby-btn-ghost interactive-press px-2.5 py-1 min-h-0 text-[11px] font-extrabold shrink-0"
+            >
+              ← {t('lobby.back')}
+            </button>
+          )}
           <span className="text-xs md:text-sm font-black uppercase tracking-wider" style={{ color: 'var(--game-accent-text)' }}>
             📊 {t('botStats.title')}
           </span>
+          {game.botGameStepMode && !game.simulate && (
+            <>
+              <button
+                type="button"
+                disabled={stepBusy || !game.canStepBack}
+                onClick={() => void handleStep(-1)}
+                className="lobby-btn lobby-btn-ghost interactive-press px-2.5 py-1 min-h-0 text-[11px] font-extrabold shrink-0 disabled:opacity-40"
+              >
+                ◀ {t('botStats.stepBack')}
+              </button>
+              <button
+                type="button"
+                disabled={stepBusy || !game.canStepForward}
+                onClick={() => void handleStep(1)}
+                className="lobby-btn lobby-btn-ghost interactive-press px-2.5 py-1 min-h-0 text-[11px] font-extrabold shrink-0 disabled:opacity-40"
+              >
+                {t('botStats.stepForward')} ▶
+              </button>
+              <span className="text-[11px] tabular-nums" style={{ color: 'var(--game-text-muted)' }}>
+                {Math.max(0, (game.stepIndex ?? -1) + 1)}/{game.stepCount ?? 0}
+              </span>
+            </>
+          )}
           {game.simulate && (
             <button
               type="button"
@@ -220,7 +292,7 @@ const BotGameStatsPanel: React.FC<BotGameStatsPanelProps> = ({
               {game.simulationPaused ? `▶ ${t('botStats.resume')}` : `⏸ ${t('botStats.pause')}`}
             </button>
           )}
-          {game.simulate && (
+          {game.simulate && !resultsOnly && (
             <button
               type="button"
               onClick={onToggleAnimations}
@@ -254,6 +326,43 @@ const BotGameStatsPanel: React.FC<BotGameStatsPanelProps> = ({
           <p className="text-[11px] truncate" style={{ color: 'var(--game-text-muted)' }}>
             {lastReveal}
           </p>
+        )}
+
+        {game.lastAiDecision && (
+          <div
+            className="rounded-xl border p-2 md:p-2.5 space-y-1"
+            style={{
+              borderColor: 'var(--game-border-strong)',
+              backgroundColor: 'color-mix(in srgb, var(--game-surface-soft) 35%, transparent)',
+            }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-1">
+              <h4 className="text-[10px] md:text-[11px] font-black uppercase tracking-[0.14em]" style={{ color: 'var(--game-accent-text)' }}>
+                🤔 {game.botGameStepMode && !game.showAllDice && game.state === 'IN_PROGRESS'
+                  && game.currentPlayerId === game.lastAiDecision.playerId
+                  ? t('botStats.nextAiDecision')
+                  : t('botStats.aiDecision')} · {game.lastAiDecision.playerName}
+              </h4>
+              <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--game-text-muted)' }}>
+                {game.lastAiDecision.aiType.replace('_', ' ')}
+              </span>
+            </div>
+            <p className="text-xs md:text-sm font-bold leading-snug" style={{ color: 'var(--game-text)' }}>
+              {game.lastAiDecision.summary}
+            </p>
+            {game.lastAiDecision.details?.length > 0 && (
+              <details open>
+                <summary className="text-[11px] font-bold cursor-pointer select-none" style={{ color: 'var(--game-accent-text)' }}>
+                  {t('botStats.aiDecision')} — {game.lastAiDecision.details.length} notes
+                </summary>
+                <ul className="mt-1.5 space-y-0.5 text-[11px] leading-snug list-disc pl-4 max-h-56 overflow-y-auto chat-scrollbar" style={{ color: 'var(--game-text-muted)' }}>
+                  {game.lastAiDecision.details.map((line, i) => (
+                    <li key={i} className="whitespace-pre-wrap break-words">{line}</li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
         )}
 
         <p className="text-[11px]" style={{ color: 'var(--game-text-muted)' }}>

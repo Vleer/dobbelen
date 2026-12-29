@@ -1,3 +1,5 @@
+import type { PlayerGameStats } from '../utils/gameStats';
+
 /** CLASSIC = Dobbelen token race · LIARS_DICE = lose-a-die single game · MIXED = token race with dice loss. */
 export type GameMode = 'CLASSIC' | 'LIARS_DICE' | 'MIXED';
 
@@ -28,6 +30,17 @@ export interface ChatMessage {
   timestamp: number;
 }
 
+export interface AiDecisionInfo {
+  playerId: string;
+  playerName: string;
+  aiType: string;
+  action: string;
+  quantity?: number | null;
+  faceValue?: number | null;
+  summary: string;
+  details: string[];
+}
+
 export interface Game {
   id: string;
   players: Player[];
@@ -49,11 +62,18 @@ export interface Game {
   startingDiceCount?: number;
   botGame?: boolean;
   botGameDelayMs?: number;
+  botGameStepMode?: boolean;
+  stepIndex?: number;
+  stepCount?: number;
+  canStepBack?: boolean;
+  canStepForward?: boolean;
+  lastAiDecision?: AiDecisionInfo | null;
   simulate?: boolean;
-  simulateMsPerMove?: number;
+  simulateHeadless?: boolean;
   simulateGameCount?: number;
   simulateGamesCompleted?: number;
   simulationPaused?: boolean;
+  playerStats?: Record<string, PlayerGameStats>;
   epoch?: number;
   handSequence?: number;
   spectators?: Player[];
@@ -127,11 +147,18 @@ export interface GameResponse {
   startingDiceCount?: number;
   botGame?: boolean;
   botGameDelayMs?: number;
+  botGameStepMode?: boolean;
+  stepIndex?: number;
+  stepCount?: number;
+  canStepBack?: boolean;
+  canStepForward?: boolean;
+  lastAiDecision?: AiDecisionInfo | null;
   simulate?: boolean;
-  simulateMsPerMove?: number;
+  simulateHeadless?: boolean;
   simulateGameCount?: number;
   simulateGamesCompleted?: number;
   simulationPaused?: boolean;
+  playerStats?: Record<string, PlayerGameStats>;
   epoch?: number;
   handSequence?: number;
   spectators?: Player[];
