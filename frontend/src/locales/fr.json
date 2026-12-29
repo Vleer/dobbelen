@@ -3,6 +3,9 @@
   "game.subtitle": "Le jeu classique de bluff",
   "lobby.createGame": "Créer une nouvelle partie",
   "lobby.privateGame": "Partie privée",
+  "lobby.offlineMode": "Mode hors ligne",
+  "lobby.offlineHint": "Jouez et utilisez le simulateur sans internet. Décochez pour jouer en ligne.",
+
   "lobby.clickToCopyLink": "Cliquez ici pour copier le lien",
   "lobby.cancelNewGame": "Annuler",
   "lobby.existingGames": "Parties en cours",

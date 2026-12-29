@@ -11,6 +11,7 @@ import GameModeSelector, { ModeDiagram, MODE_ICON } from './GameModeSelector';
 import AiInfoModal, { AiQuestionButton, type AiDifficulty } from './AiInfoModal';
 import { CopyIcon } from './Icons';
 import { getPlayerColorFromString } from '../utils/playerColors';
+import { getOfflineMode, setOfflineMode } from '../config/offlineMode';
 
 interface MultiplayerLobbyProps {
   onGameStart: (game: Game, playerId: string, username: string) => void;
@@ -49,6 +50,7 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
   const [hasJoined, setHasJoined] = useState(false);
   const [isInitialized, setIsInitialized] = useState(false);
   const [isPrivateGame, setIsPrivateGame] = useState(false);
+  const [offlineMode, setOfflineModeState] = useState(() => getOfflineMode());
   const [showGuestModeHelp, setShowGuestModeHelp] = useState(false);
   const [infoAi, setInfoAi] = useState<AiDifficulty | null>(null);
   const [minitutorialEnabled, setMinitutorialEnabled] = useState(() => localStorage.getItem('minitutorial_enabled') === 'true');
@@ -867,7 +869,7 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
 
             {/* Private game checkbox + Mini tutorial checkbox + New Game */}
             <div className="space-y-2">
-              <div className="lobby-card flex items-center justify-center gap-4 px-3 py-1.5">
+              <div className="lobby-card flex flex-wrap items-center justify-center gap-x-4 gap-y-1 px-3 py-1.5">
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
@@ -877,6 +879,23 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                   />
                   <span className="text-xs md:text-sm font-semibold" style={{ color: 'var(--game-text-muted)' }}>
                     {t("lobby.privateGame")}
+                  </span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={offlineMode}
+                    onChange={(e) => {
+                      const enabled = e.target.checked;
+                      setOfflineMode(enabled);
+                      setOfflineModeState(enabled);
+                      setError("");
+                      if (enabled) setLobbyGames([]);
+                    }}
+                    className="lobby-check w-4 h-4 rounded cursor-pointer"
+                  />
+                  <span className="text-xs md:text-sm font-semibold" style={{ color: 'var(--game-text-muted)' }}>
+                    {t("lobby.offlineMode")}
                   </span>
                 </label>
                 <label className="flex items-center gap-2 cursor-pointer">
@@ -901,9 +920,15 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
               >
                 {isCreating ? t("lobby.creating") : t("lobby.createGame")}
               </button>
+              {offlineMode && (
+                <p className="text-center text-[11px] md:text-xs font-semibold px-2" style={{ color: 'var(--game-text-muted)' }}>
+                  {t("lobby.offlineHint")}
+                </p>
+              )}
             </div>
             </div>
 
+            {!offlineMode && (
             <div className="space-y-2 md:space-y-2.5 min-w-0">
             <div className="lobby-or-divider flex items-center gap-3">
               <div
@@ -1023,6 +1048,7 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
               </div>
             )}
             </div>
+            )}
           </div>
         ) : (
           <div className="lobby-joined flex flex-col gap-1.5 relative w-full max-w-md mx-auto">
