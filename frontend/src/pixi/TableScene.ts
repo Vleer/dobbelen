@@ -899,9 +899,8 @@ export class TableScene {
     const desktop = W >= 1024;
     const compactLandscape = !desktop && W > H && H < 560;
     const localPlayer = game.players.find((pl) => pl.id === localId) || null;
-    // Slow simulate speeds (2s/5s per move) are watchable in real time:
-    // bid/results stay visible there, condensed; fast speeds skip them.
-    const simulateSlow = !!game.simulate && (game.simulateMsPerMove ?? 0) >= 2000;
+    // Simulations are results-only and never render the table.
+    const simulateSlow = false;
     const showAll = showAllFor(game);
     const roundEnded = showAll || !!game.gameWinner;
     const localIsCurrent = game.currentPlayerId === localId;

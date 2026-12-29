@@ -49,3 +49,10 @@ export const SendIcon: React.FC<IconProps> = ({ className = 'w-full h-full' }) =
     <path d="M21 3l-6.5 18-4-7.5L3 9.5 21 3z" />
   </svg>
 );
+
+export const CopyIcon: React.FC<IconProps> = ({ className = 'w-full h-full' }) => (
+  <svg {...baseSvgProps} className={className}>
+    <rect x="9" y="9" width="11" height="11" rx="2" />
+    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+  </svg>
+);

@@ -107,14 +107,6 @@ const GameTable: React.FC<GameTableProps> = ({
   const [previousGameWinner, setPreviousGameWinner] = useState<string>('');
   const [hasPlayedGameStart, setHasPlayedGameStart] = useState(false);
   const [previousBidKey, setPreviousBidKey] = useState<string>('');
-  // Simulate-mode animation toggle: off by default at fast speeds, on at
-  // the slowest (2s/5s per move) where rolling dice is watchable.
-  const [simulateAnimEnabled, setSimulateAnimEnabled] = useState(false);
-  useEffect(() => {
-    if (game?.simulate) {
-      setSimulateAnimEnabled((game.simulateMsPerMove ?? 0) >= 2000);
-    }
-  }, [game?.id, game?.simulate, game?.simulateMsPerMove]);
   const [showMatchpoint, setShowMatchpoint] = useState(false);
   const [matchpointPlayerId, setMatchpointPlayerId] = useState<string>('');
   const [matchpointMode, setMatchpointMode] = useState<'single' | 'overtime'>('single');
@@ -671,7 +663,7 @@ const GameTable: React.FC<GameTableProps> = ({
 
       // Register AI players when game is loaded
       currentGame.players.forEach((player) => {
-        if (player.name.startsWith("AI ") || player.name.startsWith("🧠AI ") || player.name.startsWith("🎯AI ") || player.name.startsWith("OefaBot")) {
+        if (player.name.startsWith("AI ") || player.name.startsWith("🧠AI ") || player.name.startsWith("🎯AI ") || player.name.startsWith("OefaBot") || player.name.startsWith("SphinxBot")) {
           aiService.registerAIPlayer(player.id, player.name);
           console.log("Registered AI player:", player.name, player.id);
         }
@@ -690,7 +682,7 @@ const GameTable: React.FC<GameTableProps> = ({
               return;
             }
             updatedGame.players.forEach((player) => {
-              if (player.name.startsWith("AI ") || player.name.startsWith("🧠AI ") || player.name.startsWith("🎯AI ") || player.name.startsWith("OefaBot")) {
+              if (player.name.startsWith("AI ") || player.name.startsWith("🧠AI ") || player.name.startsWith("🎯AI ") || player.name.startsWith("OefaBot") || player.name.startsWith("SphinxBot")) {
                 aiService.registerAIPlayer(player.id, player.name);
               }
             });
@@ -825,6 +817,8 @@ const GameTable: React.FC<GameTableProps> = ({
   // Track doubt / spot-on reveals into per-game stats (correct spot-ons included)
   useEffect(() => {
     if (!game) return;
+    // Simulations run headless and are tracked authoritatively on the server.
+    if (game.simulate) return;
     if (game.lastActionType !== 'DOUBT' && game.lastActionType !== 'SPOT_ON') return;
     if (game.lastActualCount === undefined) return;
 
@@ -1107,6 +1101,44 @@ const GameTable: React.FC<GameTableProps> = ({
   const roundEnded = !!(game.showAllDice || game.state === "ROUND_ENDED" || !!game.gameWinner);
   const snugMobileLayout = useMobileLayout && opponentsInTurnOrder.length >= 3;
 
+  // Simulation is results-only: no table, no game chrome — statistics only.
+  if (!!game.botGame && game.simulate) {
+    const leaveResults = async () => {
+      if (gameId && localPlayerId && game.state === 'GAME_ENDED') {
+        try {
+          const updated = await gameApi.returnEndedGameToLobby(gameId, localPlayerId);
+          applyIncomingGame(updated as Game);
+          return;
+        } catch {
+          // Fall back to leaving.
+        }
+      }
+      try {
+        if (gameId && localPlayerId) {
+          await gameApi.leaveGame(gameId, localPlayerId);
+        }
+      } catch {
+        // Leaving locally regardless.
+      }
+      onBack?.();
+    };
+    return (
+      <div
+        className="game-table relative w-full h-full overflow-hidden select-none"
+        style={{ backgroundColor: 'var(--felt-bg)' }}
+      >
+        <BotGameStatsPanel
+          game={game}
+          localPlayerId={localPlayerId}
+          animationsEnabled={false}
+          onToggleAnimations={() => {}}
+          resultsOnly
+          onBack={leaveResults}
+        />
+      </div>
+    );
+  }
+
   return (
     <div
       ref={tableRef}
@@ -1125,7 +1157,7 @@ const GameTable: React.FC<GameTableProps> = ({
         game={game}
         localPlayerId={localPlayerId}
         t={t}
-        animationsEnabled={game.simulate ? simulateAnimEnabled : animationsEnabled}
+        animationsEnabled={animationsEnabled}
         disabled={isLoading || bettingDisabled || actionPending ||
           (game.spectators ?? []).some((s) => s.id === localPlayerId)}
         showBidDisplay={showBidDisplay}
@@ -1153,8 +1185,9 @@ const GameTable: React.FC<GameTableProps> = ({
         <BotGameStatsPanel
           game={game}
           localPlayerId={localPlayerId}
-          animationsEnabled={simulateAnimEnabled}
-          onToggleAnimations={() => setSimulateAnimEnabled((v) => !v)}
+          animationsEnabled={animationsEnabled}
+          onToggleAnimations={() => {}}
+          onGameUpdate={(updated) => applyIncomingGame(updated as Game)}
         />
       )}
 

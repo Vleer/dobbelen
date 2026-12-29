@@ -86,15 +86,15 @@ export const gameApi = {
     return normalizeGame(response.data);
   },
 
-  /** Host-only bot-game toggle + after-move delay + simulate pacing, while waiting for players. */
+  /** Host-only bot-game toggle + after-move delay + instant simulation, while waiting for players. */
   updateBotGameSettings: async (
     gameId: string,
     playerId: string,
     settings: {
       botGame?: boolean;
       botGameDelayMs?: number;
+      botGameStepMode?: boolean;
       simulate?: boolean;
-      simulateMsPerMove?: number;
       simulateGameCount?: number;
     }
   ): Promise<GameResponse> => {
@@ -247,6 +247,19 @@ export const gameApi = {
   /** Restart an ended bot game with identical settings/players/spectators. */
   restartEndedGame: async (gameId: string, playerId: string): Promise<GameResponse> => {
     const response = await axiosInstance.post<GameResponse>(`/api/games/multiplayer/${gameId}/restart`, { playerId });
+    return normalizeGame(response.data);
+  },
+
+  /** Manual forward/back step for a bot game in step mode (-1 back, +1 forward). */
+  stepBotGame: async (
+    gameId: string,
+    playerId: string,
+    direction: number
+  ): Promise<GameResponse> => {
+    const response = await axiosInstance.post<GameResponse>(
+      `/api/games/multiplayer/${gameId}/step`,
+      { playerId, direction }
+    );
     return normalizeGame(response.data);
   },
 

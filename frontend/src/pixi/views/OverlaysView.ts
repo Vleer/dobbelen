@@ -452,7 +452,8 @@ export class GameEndView extends Container {
         !pl.name.startsWith('AI ') &&
         !pl.name.startsWith('🧠AI ') &&
         !pl.name.startsWith('🎯AI ') &&
-        !pl.name.startsWith('OefaBot')
+        !pl.name.startsWith('OefaBot') &&
+        !pl.name.startsWith('SphinxBot')
     );
     const sig = [
       g.gameWinner,

@@ -1,7 +1,10 @@
 package com.example.backend.model;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
@@ -170,22 +173,38 @@ public class Game {
      * and only bots play, so everyone can watch. Off by default.
      */
     private boolean botGame;
-    /** Extra pause after each bot move in a bot game (ms, clamped 0–10000). */
-    private int botGameDelayMs = 1000;
+    /** Extra pause after each bot move in a bot game (ms, clamped 0–10000). Defaults to the longest 5s option. */
+    private int botGameDelayMs = 5000;
+    /** Step mode: bots only move when a spectator presses Step, with full step-back support. */
+    private boolean botGameStepMode;
+    /** Cursor into the step timeline (-1 when step mode was never initialized). */
+    private int stepIndex = -1;
+    /** Snapshots of every step state for step back/forward review. */
+    private final List<StepSnapshot> stepHistory = new ArrayList<>();
+    /** Explanation of the latest / upcoming Hard/Sphinx/Oefa decision. */
+    private AiDecisionInfo lastAiDecision;
+    /** Cached next bot move in step mode, so preview and execution use the same action. */
+    private PendingBotDecision pendingBotDecision;
     /**
-     * Simulate mode (bot games only): pace moves and reveal pauses so a
-     * whole round takes roughly {@link #simulateMsPerMove}, then auto-restart
-     * so statistics accumulate over many fast games. Overrides the fixed
-     * after-move delay while on.
+     * Simulate mode (bot games only): runs the configured number of games
+     * instantly on the server, results-only, with no table rendering or
+     * per-move broadcasts. Overrides the fixed after-move delay while on.
      */
     private boolean simulate;
-    /** Target delay per simulated move (ms, clamped 100–5000). */
+    /**
+     * Legacy compatibility flag: simulation is always results-only/headless
+     * now, so this mirrors {@link #simulate} and is no longer a separate mode.
+     */
+    private boolean simulateHeadless;
+    /** Legacy seconds-per-move options, kept only for API compatibility. */
+    public static final int[] SIMULATE_MS_OPTIONS = { 1, 10, 100, 1_000, 4_000, 8_000 };
+    /** Legacy pacing value (unused: simulations always finish instantly). */
     private int simulateMsPerMove = 1000;
     /** When the current (simulated) game started; 0 when not simulating. */
     private long simulationStartedAtMs;
     /** Bot moves made so far in the current simulated game. */
     private int simulationMoveCount;
-    /** How many games to simulate in total before stopping (clamped 1–500). */
+    /** How many games to simulate in total before stopping (clamped 1–10000). */
     private int simulateGameCount = 10;
     /** Simulated games finished so far in this run. */
     private int simulateGamesCompleted;
@@ -202,6 +221,10 @@ public class Game {
     private int handSequence;
     /** Former human players watching a bot game; not seated, cannot act. */
     private List<Player> spectators = new ArrayList<>();
+    /** Authoritative per-player results, accumulated on the server. */
+    private Map<String, PlayerStats> playerStats = new LinkedHashMap<>();
+    /** Guard so a reveal is counted once per handSequence. */
+    private int lastStatsHandSequence = -1;
     private boolean isWaitingForPlayers;
     private boolean showAllDice;
     private boolean canContinue;
@@ -266,6 +289,8 @@ public class Game {
         this.playersContinued = new ArrayList<>();
         this.lastHostLobbyPresenceAt = null;
         this.chatMessages = new CopyOnWriteArrayList<>();
+        this.lastAiDecision = null;
+        this.pendingBotDecision = null;
     }
 
     /** Reset this game back to WAITING_FOR_PLAYERS so all players can start a new game. */
@@ -303,6 +328,10 @@ public class Game {
         roundStartDealerIndex = 0;
         currentPlayerIndex = 0;
         lastHostLobbyPresenceAt = System.currentTimeMillis();
+        stepHistory.clear();
+        stepIndex = -1;
+        lastAiDecision = null;
+        pendingBotDecision = null;
     }
 
     private String generateShortGameId() {
@@ -404,12 +433,114 @@ public class Game {
         this.botGameDelayMs = Math.max(0, Math.min(10_000, botGameDelayMs));
     }
 
+    public boolean isBotGameStepMode() { return botGameStepMode; }
+    public void setBotGameStepMode(boolean botGameStepMode) {
+        this.botGameStepMode = botGameStepMode;
+        if (!botGameStepMode) {
+            stepHistory.clear();
+            stepIndex = -1;
+            pendingBotDecision = null;
+        }
+    }
+
+    public int getStepIndex() { return stepIndex; }
+    public int getStepCount() { return stepHistory.size(); }
+    public boolean canStepBack() { return botGameStepMode && stepIndex > 0; }
+    public boolean canStepForward() {
+        if (!botGameStepMode || stepIndex < 0) return false;
+        if (stepIndex < stepHistory.size() - 1) return true;
+        return state == GameState.IN_PROGRESS || state == GameState.ROUND_ENDED;
+    }
+
+    public void clearStepHistory() {
+        stepHistory.clear();
+        stepIndex = -1;
+        pendingBotDecision = null;
+    }
+
+    public void resetStepHistory() {
+        stepHistory.clear();
+        stepIndex = -1;
+        if (botGameStepMode) {
+            recordStepSnapshot();
+        }
+    }
+
+    /** Append the current state to the step timeline unless a future branch exists. */
+    public void recordStepSnapshot() {
+        if (!botGameStepMode) return;
+        if (stepIndex >= 0 && stepIndex < stepHistory.size() - 1) {
+            stepHistory.subList(stepIndex + 1, stepHistory.size()).clear();
+        }
+        stepHistory.add(new StepSnapshot(this));
+        stepIndex = stepHistory.size() - 1;
+        // Keep memory bounded for very long games while retaining recent history.
+        if (stepHistory.size() > 2000) {
+            stepHistory.remove(0);
+            stepIndex--;
+        }
+    }
+
+    /** Restore the previous snapshot, if any. */
+    public boolean stepBack() {
+        if (!botGameStepMode || stepIndex <= 0) return false;
+        stepIndex--;
+        stepHistory.get(stepIndex).restore(this);
+        return true;
+    }
+
+    /** Restore the next already-recorded snapshot, if any. */
+    public boolean stepForwardInHistory() {
+        if (!botGameStepMode || stepIndex < 0 || stepIndex >= stepHistory.size() - 1) return false;
+        stepIndex++;
+        stepHistory.get(stepIndex).restore(this);
+        return true;
+    }
+
+    public AiDecisionInfo getLastAiDecision() { return lastAiDecision; }
+    public void setLastAiDecision(AiDecisionInfo lastAiDecision) {
+        this.lastAiDecision = lastAiDecision != null ? lastAiDecision.copy() : null;
+    }
+
+    public PendingBotDecision getPendingBotDecision() { return pendingBotDecision; }
+    public void setPendingBotDecision(PendingBotDecision pendingBotDecision) {
+        this.pendingBotDecision = pendingBotDecision != null ? pendingBotDecision.copy() : null;
+    }
+
     public boolean isSimulate() { return simulate; }
-    public void setSimulate(boolean simulate) { this.simulate = simulate; }
+    public void setSimulate(boolean simulate) {
+        this.simulate = simulate;
+        // Combined behavior: simulation is always results-only/headless.
+        this.simulateHeadless = simulate;
+        if (simulate) {
+            setBotGameStepMode(false);
+        }
+    }
+
+    /** Simulation is always results-only; kept for response/API compatibility. */
+    public boolean isSimulateHeadless() { return simulate; }
+    /** Ignored: simulation can no longer be toggled out of results-only mode. */
+    public void setSimulateHeadless(boolean ignored) {
+        this.simulateHeadless = simulate;
+    }
 
     public int getSimulateMsPerMove() { return simulateMsPerMove; }
     public void setSimulateMsPerMove(int simulateMsPerMove) {
-        this.simulateMsPerMove = Math.max(100, Math.min(5_000, simulateMsPerMove));
+        this.simulateMsPerMove = normalizeSimulateMsPerMove(simulateMsPerMove);
+    }
+
+    /** Snap a requested delay to the nearest allowed seconds-per-move option. */
+    public static int normalizeSimulateMsPerMove(int requested) {
+        int best = SIMULATE_MS_OPTIONS[0];
+        int bestDistance = Math.abs(requested - best);
+        for (int option : SIMULATE_MS_OPTIONS) {
+            int distance = Math.abs(requested - option);
+            if (distance < bestDistance) {
+                best = option;
+                bestDistance = distance;
+            }
+        }
+        return best;
     }
 
     public long getSimulationStartedAtMs() { return simulationStartedAtMs; }
@@ -425,20 +556,227 @@ public class Game {
 
     public int getSimulateGameCount() { return simulateGameCount; }
     public void setSimulateGameCount(int simulateGameCount) {
-        this.simulateGameCount = Math.max(1, Math.min(500, simulateGameCount));
+        this.simulateGameCount = Math.max(1, Math.min(10_000, simulateGameCount));
     }
 
     public int getSimulateGamesCompleted() { return simulateGamesCompleted; }
     public void setSimulateGamesCompleted(int simulateGamesCompleted) {
         this.simulateGamesCompleted = Math.max(0, simulateGamesCompleted);
     }
-    public int incrementSimulateGamesCompleted() { return ++simulateGamesCompleted; }
+    public int incrementSimulateGamesCompleted() {
+        if (simulateGamesCompleted < simulateGameCount) {
+            simulateGamesCompleted++;
+        }
+        return simulateGamesCompleted;
+    }
 
     public boolean isSimulationPaused() { return simulationPaused; }
     public void setSimulationPaused(boolean simulationPaused) { this.simulationPaused = simulationPaused; }
 
     public long getSimulationPausedAtMs() { return simulationPausedAtMs; }
     public void setSimulationPausedAtMs(long simulationPausedAtMs) { this.simulationPausedAtMs = simulationPausedAtMs; }
+
+    public Map<String, PlayerStats> getPlayerStats() {
+        if (playerStats == null) {
+            playerStats = new LinkedHashMap<>();
+        }
+        return playerStats;
+    }
+
+    public void setPlayerStats(Map<String, PlayerStats> playerStats) {
+        this.playerStats = playerStats != null ? playerStats : new LinkedHashMap<>();
+    }
+
+    public void resetPlayerStats() {
+        playerStats = new LinkedHashMap<>();
+        lastStatsHandSequence = -1;
+    }
+
+    private PlayerStats ensurePlayerStats(String playerId, String playerName) {
+        Map<String, PlayerStats> stats = getPlayerStats();
+        PlayerStats existing = stats.get(playerId);
+        if (existing == null) {
+            existing = new PlayerStats(playerId, playerName != null ? playerName : "Unknown");
+            stats.put(playerId, existing);
+        } else if (playerName != null && !playerName.isBlank()) {
+            existing.setPlayerName(playerName);
+        }
+        return existing;
+    }
+
+    private String resolveStatsName(String playerId) {
+        if (playerId == null) return "Unknown";
+        for (Player p : players) {
+            if (p.getId().equals(playerId)) return p.getName();
+        }
+        if (previousRoundPlayers != null) {
+            for (Player p : previousRoundPlayers) {
+                if (p.getId().equals(playerId)) return p.getName();
+            }
+        }
+        PlayerStats known = getPlayerStats().get(playerId);
+        return known != null ? known.getPlayerName() : "Unknown";
+    }
+
+    /** Classify a rolled hand by its multiplicity pattern (mirrors frontend classifyHand). */
+    static String classifyHand(List<Integer> dice) {
+        if (dice == null || dice.size() < 2) return null;
+        int n = dice.size();
+        int[] counts = new int[7];
+        for (Integer die : dice) {
+            if (die == null || die < 1 || die > 6) return null;
+            counts[die]++;
+        }
+        List<Integer> multiplicities = new ArrayList<>();
+        for (int face = 1; face <= 6; face++) {
+            if (counts[face] > 0) multiplicities.add(counts[face]);
+        }
+        multiplicities.sort(Comparator.reverseOrder());
+        boolean allDifferent = multiplicities.stream().allMatch(m -> m == 1);
+        if (allDifferent) return "canis";
+        if (multiplicities.size() == 1) {
+            if (n == 2) return "pair";
+            if (n == 3) return "threeOfAKind";
+            if (n == 4) return "fourOfAKind";
+            return "yahtzee";
+        }
+        if (multiplicities.get(0) == 5) return "fiveOfAKind";
+        long groupsOfAtLeastTwo = multiplicities.stream().filter(m -> m >= 2).count();
+        if (groupsOfAtLeastTwo >= 2) {
+            return multiplicities.get(0) == 2 ? "twoPair" : "fullHouse";
+        }
+        return switch (multiplicities.get(0)) {
+            case 2 -> "pair";
+            case 3 -> "threeOfAKind";
+            case 4 -> "fourOfAKind";
+            default -> "yahtzee";
+        };
+    }
+
+    /**
+     * Record authoritative stats for the reveal that just resolved. Must be
+     * called after finishRoundWithOneWinner so gameWinner is final, and is
+     * idempotent for a given handSequence.
+     */
+    public void recordRevealStats() {
+        if (lastActionType == null || lastActionPlayerId == null
+                || lastActualCount == null || lastBidQuantity == null
+                || lastBidFaceValue == null) {
+            return;
+        }
+        if (lastStatsHandSequence == handSequence) {
+            return;
+        }
+        lastStatsHandSequence = handSequence;
+
+        String actorId = lastActionPlayerId;
+        String bidderId = lastBidPlayerId;
+        String eliminatedId = lastEliminatedPlayerId;
+        int actual = lastActualCount;
+        int quantity = lastBidQuantity;
+
+        List<Player> playersAtReveal;
+        if (previousRoundPlayers != null && !previousRoundPlayers.isEmpty()) {
+            playersAtReveal = previousRoundPlayers;
+        } else if (showAllDice) {
+            playersAtReveal = players.stream()
+                    .filter(p -> p.getDice() != null && !p.getDice().isEmpty())
+                    .toList();
+        } else {
+            playersAtReveal = List.of();
+        }
+
+        PlayerStats actor = ensurePlayerStats(actorId, resolveStatsName(actorId));
+        PlayerStats bidder = bidderId != null
+                ? ensurePlayerStats(bidderId, resolveStatsName(bidderId))
+                : null;
+
+        if (lastActionType == BidType.DOUBT) {
+            boolean doubtCorrect = actual < quantity;
+            if (doubtCorrect) {
+                actor.setCorrectDoubts(actor.getCorrectDoubts() + 1);
+                if (bidder != null && !bidderId.equals(actorId)) {
+                    bidder.setBluffsCaught(bidder.getBluffsCaught() + 1);
+                }
+            } else {
+                actor.setWrongDoubts(actor.getWrongDoubts() + 1);
+                if (bidder != null && !bidderId.equals(actorId)) {
+                    bidder.setBluffsHeld(bidder.getBluffsHeld() + 1);
+                }
+            }
+        } else if (lastActionType == BidType.SPOT_ON) {
+            boolean spotOnCorrect = actual == quantity;
+            if (spotOnCorrect) {
+                actor.setCorrectSpotOns(actor.getCorrectSpotOns() + 1);
+            } else {
+                actor.setWrongSpotOns(actor.getWrongSpotOns() + 1);
+            }
+            if (bidder != null && !bidderId.equals(actorId)) {
+                bidder.setSpotOnsFaced(bidder.getSpotOnsFaced() + 1);
+            }
+        }
+
+        boolean diceLossMode = getGameMode() == GameMode.LIARS_DICE
+                || getGameMode() == GameMode.MIXED;
+        int loserPoolAtReveal = 0;
+        if (eliminatedId != null) {
+            for (Player p : playersAtReveal) {
+                if (p.getId().equals(eliminatedId)) {
+                    loserPoolAtReveal = p.getDiceCount() > 0
+                            ? p.getDiceCount()
+                            : (p.getDice() != null ? p.getDice().size() : 0);
+                    break;
+                }
+            }
+        }
+        boolean isActualElimination = eliminatedId != null
+                && (!diceLossMode || loserPoolAtReveal <= 1);
+
+        if (isActualElimination) {
+            PlayerStats eliminated = ensurePlayerStats(eliminatedId, resolveStatsName(eliminatedId));
+            eliminated.setEliminations(eliminated.getEliminations() + 1);
+        }
+
+        // Hand tallies from the dice that were just revealed.
+        for (Player player : playersAtReveal) {
+            String hand = classifyHand(player.getDice());
+            if (hand == null) continue;
+            PlayerStats stats = ensurePlayerStats(player.getId(),
+                    player.getName() != null ? player.getName() : resolveStatsName(player.getId()));
+            stats.incrementHand(hand);
+        }
+
+        // Finals: first time this round drops from 3+ active to exactly 2.
+        if (isActualElimination && playersAtReveal.size() == 3) {
+            for (Player player : playersAtReveal) {
+                if (player.getId().equals(eliminatedId)) continue;
+                PlayerStats survivor = ensurePlayerStats(player.getId(),
+                        player.getName() != null ? player.getName() : resolveStatsName(player.getId()));
+                survivor.setFinalsReached(survivor.getFinalsReached() + 1);
+            }
+        }
+
+        // Round won: this elimination left exactly one player standing.
+        if (isActualElimination && playersAtReveal.size() == 2) {
+            Player survivorPlayer = null;
+            for (Player p : playersAtReveal) {
+                if (!p.getId().equals(eliminatedId)) {
+                    survivorPlayer = p;
+                    break;
+                }
+            }
+            if (survivorPlayer != null) {
+                PlayerStats survivor = ensurePlayerStats(survivorPlayer.getId(),
+                        survivorPlayer.getName() != null
+                                ? survivorPlayer.getName()
+                                : resolveStatsName(survivorPlayer.getId()));
+                survivor.setRoundsWon(survivor.getRoundsWon() + 1);
+                if (gameWinner != null && gameWinner.equals(survivorPlayer.getId())) {
+                    survivor.setGamesWon(survivor.getGamesWon() + 1);
+                }
+            }
+        }
+    }
 
     public int getEpoch() { return epoch; }
     public void setEpoch(int epoch) { this.epoch = Math.max(0, epoch); }
@@ -774,6 +1112,163 @@ public class Game {
             this.currentHandBidHistory = new ArrayList<>();
         } else {
             this.currentHandBidHistory.clear();
+        }
+    }
+
+    /** Deep copy of mutable gameplay state for step back/forward. */
+    private static final class StepSnapshot {
+        private final List<Player> players = new ArrayList<>();
+        private final GameState state;
+        private final int currentPlayerIndex;
+        private final Bid currentBid;
+        private final Bid previousBid;
+        private final List<String> eliminatedPlayers;
+        private final int roundNumber;
+        private final String winner;
+        private final String gameWinner;
+        private final int dealerIndex;
+        private final int roundStartDealerIndex;
+        private final boolean isWaitingForPlayers;
+        private final boolean showAllDice;
+        private final boolean canContinue;
+        private final List<Player> previousRoundPlayers;
+        private final Integer lastActualCount;
+        private final Integer lastBidQuantity;
+        private final Integer lastBidFaceValue;
+        private final String lastBidPlayerId;
+        private final String lastEliminatedPlayerId;
+        private final String lastActionPlayerId;
+        private final BidType lastActionType;
+        private final Integer twoPlayerRoundStartIndex;
+        private final List<Bid> currentHandBidHistory;
+        private final Long countdownEndTime;
+        private final int epoch;
+        private final int handSequence;
+        private final Map<String, PlayerStats> playerStats;
+        private final int lastStatsHandSequence;
+        private final AiDecisionInfo lastAiDecision;
+        private final PendingBotDecision pendingBotDecision;
+
+        StepSnapshot(Game g) {
+            for (Player p : g.players) {
+                players.add(copyPlayer(p));
+            }
+            state = g.state;
+            currentPlayerIndex = g.currentPlayerIndex;
+            currentBid = copyBid(g.currentBid);
+            previousBid = copyBid(g.previousBid);
+            eliminatedPlayers = new ArrayList<>(g.eliminatedPlayers);
+            roundNumber = g.roundNumber;
+            winner = g.winner;
+            gameWinner = g.gameWinner;
+            dealerIndex = g.dealerIndex;
+            roundStartDealerIndex = g.roundStartDealerIndex;
+            isWaitingForPlayers = g.isWaitingForPlayers;
+            showAllDice = g.showAllDice;
+            canContinue = g.canContinue;
+            previousRoundPlayers = new ArrayList<>();
+            if (g.previousRoundPlayers != null) {
+                for (Player p : g.previousRoundPlayers) previousRoundPlayers.add(copyPlayer(p));
+            }
+            lastActualCount = g.lastActualCount;
+            lastBidQuantity = g.lastBidQuantity;
+            lastBidFaceValue = g.lastBidFaceValue;
+            lastBidPlayerId = g.lastBidPlayerId;
+            lastEliminatedPlayerId = g.lastEliminatedPlayerId;
+            lastActionPlayerId = g.lastActionPlayerId;
+            lastActionType = g.lastActionType;
+            twoPlayerRoundStartIndex = g.twoPlayerRoundStartIndex;
+            currentHandBidHistory = new ArrayList<>();
+            if (g.currentHandBidHistory != null) {
+                for (Bid b : g.currentHandBidHistory) currentHandBidHistory.add(copyBid(b));
+            }
+            countdownEndTime = g.countdownEndTime;
+            epoch = g.epoch;
+            handSequence = g.handSequence;
+            playerStats = new LinkedHashMap<>();
+            for (Map.Entry<String, PlayerStats> e : g.getPlayerStats().entrySet()) {
+                playerStats.put(e.getKey(), e.getValue().copy());
+            }
+            lastStatsHandSequence = g.lastStatsHandSequence;
+            lastAiDecision = g.lastAiDecision != null ? g.lastAiDecision.copy() : null;
+            pendingBotDecision = g.pendingBotDecision != null ? g.pendingBotDecision.copy() : null;
+        }
+
+        void restore(Game g) {
+            Map<String, Player> existing = new LinkedHashMap<>();
+            for (Player p : g.players) existing.put(p.getId(), p);
+            List<Player> restored = new ArrayList<>();
+            for (Player snap : players) {
+                Player target = existing.get(snap.getId());
+                if (target == null) {
+                    target = copyPlayer(snap);
+                } else {
+                    applyPlayer(target, snap);
+                }
+                restored.add(target);
+            }
+            g.players = restored;
+            g.state = state;
+            g.currentPlayerIndex = currentPlayerIndex;
+            g.currentBid = copyBid(currentBid);
+            g.previousBid = copyBid(previousBid);
+            g.eliminatedPlayers = new ArrayList<>(eliminatedPlayers);
+            g.roundNumber = roundNumber;
+            g.winner = winner;
+            g.gameWinner = gameWinner;
+            g.dealerIndex = dealerIndex;
+            g.roundStartDealerIndex = roundStartDealerIndex;
+            g.isWaitingForPlayers = isWaitingForPlayers;
+            g.showAllDice = showAllDice;
+            g.canContinue = canContinue;
+            g.previousRoundPlayers = new ArrayList<>();
+            for (Player p : previousRoundPlayers) g.previousRoundPlayers.add(copyPlayer(p));
+            g.lastActualCount = lastActualCount;
+            g.lastBidQuantity = lastBidQuantity;
+            g.lastBidFaceValue = lastBidFaceValue;
+            g.lastBidPlayerId = lastBidPlayerId;
+            g.lastEliminatedPlayerId = lastEliminatedPlayerId;
+            g.lastActionPlayerId = lastActionPlayerId;
+            g.lastActionType = lastActionType;
+            g.twoPlayerRoundStartIndex = twoPlayerRoundStartIndex;
+            g.currentHandBidHistory = new ArrayList<>();
+            for (Bid b : currentHandBidHistory) g.currentHandBidHistory.add(copyBid(b));
+            g.countdownEndTime = countdownEndTime;
+            g.epoch = epoch;
+            g.handSequence = handSequence;
+            g.playerStats = new LinkedHashMap<>();
+            for (Map.Entry<String, PlayerStats> e : playerStats.entrySet()) {
+                g.playerStats.put(e.getKey(), e.getValue().copy());
+            }
+            g.lastStatsHandSequence = lastStatsHandSequence;
+            g.lastAiDecision = lastAiDecision != null ? lastAiDecision.copy() : null;
+            g.pendingBotDecision = pendingBotDecision != null ? pendingBotDecision.copy() : null;
+        }
+
+        private static Bid copyBid(Bid b) {
+            return b == null ? null : new Bid(b.getPlayerId(), b.getQuantity(), b.getFaceValue(), b.getType());
+        }
+
+        private static Player copyPlayer(Player p) {
+            Player c = new Player(p.getName(), p.getColor(), p.getAiType());
+            c.setId(p.getId());
+            c.setDice(new ArrayList<>(p.getDice() != null ? p.getDice() : List.of()));
+            c.setDiceCount(p.getDiceCount());
+            c.setEliminated(p.isEliminated());
+            c.setWinTokens(p.getWinTokens());
+            c.setHostImposedSpectator(p.isHostImposedSpectator());
+            return c;
+        }
+
+        private static void applyPlayer(Player target, Player src) {
+            target.setName(src.getName());
+            target.setColor(src.getColor());
+            target.setAiType(src.getAiType());
+            target.setDice(new ArrayList<>(src.getDice() != null ? src.getDice() : List.of()));
+            target.setDiceCount(src.getDiceCount());
+            target.setEliminated(src.isEliminated());
+            target.setWinTokens(src.getWinTokens());
+            target.setHostImposedSpectator(src.isHostImposedSpectator());
         }
     }
 }

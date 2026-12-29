@@ -425,7 +425,8 @@ const HistoryPanel: React.FC<HistoryPanelProps> = ({
       setPlayerStats(loadAllGameStats());
       return;
     }
-    const stored = loadGameStats(game.id);
+    const stored =
+      game.simulate && game.playerStats ? game.playerStats : loadGameStats(game.id);
     const merged: Record<string, PlayerGameStats> = {};
     game.players.forEach((player) => {
       const existing = stored[player.id];
@@ -440,7 +441,7 @@ const HistoryPanel: React.FC<HistoryPanelProps> = ({
       };
     });
     setPlayerStats(merged);
-  }, [game.id, game.players, statsScope]);
+  }, [game.id, game.players, game.simulate, game.playerStats, statsScope]);
 
   useEffect(() => {
     refreshStats();

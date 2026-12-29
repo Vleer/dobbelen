@@ -13,6 +13,7 @@ import com.example.backend.service.hardai.SimpleMLModel;
 import com.example.backend.service.hardai.StrategySelector;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -55,6 +56,8 @@ public class HardAIService {
         private final String action; // "bid", "doubt", "spotOn"
         private Integer quantity;
         private Integer faceValue;
+        private String summary;
+        private List<String> details = List.of();
 
         public AIAction(String action) {
             this.action = action;
@@ -64,6 +67,15 @@ public class HardAIService {
             this.action = action;
             this.quantity = quantity;
             this.faceValue = faceValue;
+        }
+
+        public AIAction(String action, Integer quantity, Integer faceValue,
+                        String summary, List<String> details) {
+            this.action = action;
+            this.quantity = quantity;
+            this.faceValue = faceValue;
+            this.summary = summary;
+            this.details = details != null ? List.copyOf(details) : List.of();
         }
 
         public String getAction() {
@@ -77,6 +89,9 @@ public class HardAIService {
         public Integer getFaceValue() {
             return faceValue;
         }
+
+        public String getSummary() { return summary; }
+        public List<String> getDetails() { return details; }
     }
 
     public HardAIService(
@@ -195,7 +210,19 @@ public class HardAIService {
                 performanceMonitor.summary()));
 
         AdaptiveDecisionEngine.Decision decision = decisionEngine.decide(
-                currentBid, myDice, activeCount, totalDice, primaryOpponentId, losing, winning, wildOnes);
+                currentBid, myDice, activeCount, totalDice, primaryOpponentId, losing, winning,
+                wildOnes, !game.isSimulate());
+
+        List<String> details = new ArrayList<>();
+        if (!game.isSimulate()) {
+            details.add(String.format("Hard AI decision metadata: own dice=%s, active players=%d, total dice=%d, tokens=%d vs best opponent %d.",
+                    myDice, activeCount, totalDice, myTokens, maxOpponentTokens));
+            details.add(String.format("Pipeline output: %s | strategy=%s | cluster=%s | doubtThreshold=%.1f%% | bluffRate=%.1f%%.",
+                    actionText(decision.action(), decision.quantity(), decision.faceValue()),
+                    decision.strategy(), decision.cluster(),
+                    decision.doubtThreshold() * 100, decision.bluffRate() * 100));
+            details.addAll(decision.explanation());
+        }
 
         if ("bid".equals(decision.action()) && decision.quantity() != null && decision.faceValue() != null) {
             int face = decision.faceValue();
@@ -205,15 +232,25 @@ public class HardAIService {
             double achievability = BinomialProbability.probabilityAtLeast(
                     decision.quantity(), myOfFace, Math.max(0, totalDice - myDice.size()), p);
             boolean isBluff = achievability < 0.55 || myOfFace == 0;
+            if (!game.isSimulate()) {
+                details.add(String.format("Chosen bid %d×%d: own matching dice %d, estimated true probability %.1f%%, %s.",
+                        decision.quantity(), face, myOfFace, achievability * 100,
+                        isBluff ? "classified as a bluff" : "classified as truthful"));
+            }
             lastAiBluffAttempt.put(game.getId(), isBluff);
 
             historyStore.recordBid(game.getId(), game.getRoundNumber(), aiPlayer.getId(),
                     decision.quantity(), decision.faceValue());
-            return new AIAction("bid", decision.quantity(), decision.faceValue());
+            String summary = String.format("Hard AI: %s — strategy %s, cluster %s, P(true) %.1f%%%s",
+                    actionText("bid", decision.quantity(), face), decision.strategy(), decision.cluster(),
+                    achievability * 100, isBluff ? " (bluff)" : "");
+            return new AIAction("bid", decision.quantity(), decision.faceValue(), summary, details);
         }
 
         lastAiBluffAttempt.put(game.getId(), false);
-        return new AIAction(decision.action());
+        String summary = String.format("Hard AI: %s — strategy %s, cluster %s",
+                actionText(decision.action(), null, null), decision.strategy(), decision.cluster());
+        return new AIAction(decision.action(), null, null, summary, details);
     }
 
     /**
@@ -392,6 +429,15 @@ public class HardAIService {
 
     public OpponentProfiler getProfiler() {
         return profiler;
+    }
+
+    private static String actionText(String action, Integer quantity, Integer faceValue) {
+        if ("bid".equals(action) && quantity != null && faceValue != null) {
+            return "BID " + quantity + "×" + faceValue;
+        }
+        if ("spotOn".equals(action)) return "SPOT ON";
+        if ("doubt".equals(action)) return "DOUBT";
+        return String.valueOf(action).toUpperCase();
     }
 
     private void ensureGameTracked(Game game) {

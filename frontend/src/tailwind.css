@@ -1251,6 +1251,38 @@ html.theme-white {
     inset 0 1px 0 color-mix(in srgb, var(--lobby-yellow-bright) 36%, transparent);
 }
 
+/* Plain white copy button — intentionally neutral on every colour scheme. */
+.copy-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  border-radius: 0.55rem;
+  color: #2b2118;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+  cursor: pointer;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+}
+
+.copy-button:hover {
+  background: #f1f2f4;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.34);
+}
+
+.copy-button:active {
+  transform: scale(0.95);
+}
+
+.copy-button:focus-visible {
+  outline: 2px solid var(--lobby-yellow, var(--game-highlight));
+  outline-offset: 2px;
+}
+
 .lobby-chip {
   display: inline-flex;
   align-items: center;

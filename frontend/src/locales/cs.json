@@ -223,8 +223,14 @@
   "game.history.allGames": "All games",
   "game.history.allGamesHint": "This game shows only the current game. All games adds together every game stored on this device, grouped by player name. Swipe left/right on the stats to switch.",
   "game.history.handsRowHint": "How often this player's revealed dice made exactly this pattern. Works at any pool size (3-6 dice, fewer as dice are lost in Liar's Dice / Mixed), counted each time dice are revealed after a doubt or spot-on.",
-  "lobby.simulate": "Simulate",
-  "lobby.simulatePerMove": "Seconds per move",
+  "lobby.step": "Krok",
+  "lobby.stepHint": "Krokový režim: boti čekají, až každý tah posuneš vpřed nebo zpět.",
+  "botStats.stepBack": "Zpět",
+  "botStats.stepForward": "Krok",
+  "botStats.aiDecision": "Rozhodnutí AI",
+  "botStats.nextAiDecision": "Další krok — rozhodnutí AI",
+  "lobby.simulate": "Simulovat (pouze výsledky)",
+  "lobby.simulateHint": "Spustí všechny hry okamžitě na serveru a zobrazí pouze statistiky.",
   "botStats.title": "Live statistics",
   "botStats.handsPlayed": "Hands",
   "botStats.gamesCompleted": "Games finished",
@@ -233,5 +239,8 @@
   "lobby.simulateGames": "Number of games",
   "botStats.pause": "Pause",
   "botStats.resume": "Resume",
-  "botStats.animation": "Animation"
+  "botStats.animation": "Animation",
+  "aiInfo.whatDoesItDo": "Co toto AI dělá?",
+  "aiInfo.formula": "Úplný vzorec (jeden skript)",
+  "aiInfo.close": "Zavřít"
 }

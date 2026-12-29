@@ -107,8 +107,8 @@ export function revealedDiceFor(
     if (isLocal) {
       return { dice: player.dice || [], hidden: false };
     }
-    // Simulated bot games: every hand is face-up for the spectators.
-    if (game.simulate) {
+    // Simulated and step-mode bot games: every hand is face-up for the spectators.
+    if (game.simulate || game.botGameStepMode) {
       return { dice: player.dice || [], hidden: false };
     }
     return { dice: [], hidden: true };

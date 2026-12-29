@@ -18,13 +18,28 @@ import java.util.concurrent.ThreadLocalRandom;
 public class AdaptiveDecisionEngine {
 
     public record Decision(String action, Integer quantity, Integer faceValue, String strategy,
-            String cluster, double doubtThreshold, double bluffRate) {
+            String cluster, double doubtThreshold, double bluffRate, List<String> explanation) {
+        public Decision(String action, Integer quantity, Integer faceValue, String strategy,
+                        String cluster, double doubtThreshold, double bluffRate) {
+            this(action, quantity, faceValue, strategy, cluster, doubtThreshold, bluffRate, List.of());
+        }
+
         public static Decision bid(int q, int f, String strategy, String cluster, double dt, double br) {
             return new Decision("bid", q, f, strategy, cluster, dt, br);
         }
 
+        public static Decision bid(int q, int f, String strategy, String cluster, double dt, double br,
+                                   List<String> explanation) {
+            return new Decision("bid", q, f, strategy, cluster, dt, br, explanation);
+        }
+
         public static Decision of(String action, String strategy, String cluster, double dt, double br) {
             return new Decision(action, null, null, strategy, cluster, dt, br);
+        }
+
+        public static Decision of(String action, String strategy, String cluster, double dt, double br,
+                                  List<String> explanation) {
+            return new Decision(action, null, null, strategy, cluster, dt, br, explanation);
         }
     }
 
@@ -87,6 +102,20 @@ public class AdaptiveDecisionEngine {
             boolean losing,
             boolean winning,
             boolean wildOnes) {
+        return decide(currentBid, myDice, activeCount, totalDice, primaryOpponentId,
+                losing, winning, wildOnes, true);
+    }
+
+    public Decision decide(
+            Bid currentBid,
+            List<Integer> myDice,
+            int activeCount,
+            int totalDice,
+            String primaryOpponentId,
+            boolean losing,
+            boolean winning,
+            boolean wildOnes,
+            boolean explain) {
 
         String stage = stageKey(activeCount);
         OpponentProfile profile = primaryOpponentId != null ? profiler.get(primaryOpponentId) : null;
@@ -103,8 +132,23 @@ public class AdaptiveDecisionEngine {
         int unknownDice = Math.max(0, totalDice - myDice.size());
 
         if (currentBid == null) {
+            double firstBluff = thresholdAdapter.targetBluffRate(profile, stage, counter);
             Decision first = makeFirstBid(myDice, totalDice, strategy, cluster.name(), 0.2,
-                    thresholdAdapter.targetBluffRate(profile, stage, counter), wildOnes);
+                    firstBluff, wildOnes);
+            if (explain) {
+                List<String> firstExplanation = new ArrayList<>();
+                firstExplanation.add(String.format("Opening turn: no current bid. Own dice=%s, active players=%d, total dice=%d, wild ones=%s.",
+                        myDice, activeCount, totalDice, wildOnes));
+                int[] ownCounts = effectiveCounts(myDice, wildOnes);
+                firstExplanation.add(String.format("Own effective counts (1..6)=%s. Strategy=%s, opponent cluster=%s, bluff rate=%.1f%%.",
+                        java.util.Arrays.toString(ownCounts), strategy, cluster, firstBluff * 100));
+                if (first.quantity() != null && first.faceValue() != null) {
+                    firstExplanation.add("Opening choice: BID " + first.quantity() + "×" + first.faceValue()
+                            + " (own matching dice: " + countFace(myDice, first.faceValue(), wildOnes)
+                            + "). Quantity/face come from the strategy's opening rule, with trap-bluff chance when the strategy allows it.");
+                }
+                first = withExplanation(first, firstExplanation);
+            }
             patternBreaker.record(first.action());
             return first;
         }
@@ -195,7 +239,68 @@ public class AdaptiveDecisionEngine {
                         ? (" " + adapted.quantity() + " of " + adapted.faceValue() + "s")
                         : ""));
 
-        return adapted;
+        if (!explain) {
+            return adapted;
+        }
+        List<String> explanation = new ArrayList<>();
+        explanation.add(String.format("Own dice=%s | active players=%d | total dice=%d | unknown dice=%d | wild ones=%s.",
+                myDice, activeCount, totalDice, unknownDice, wildOnes));
+        explanation.add(String.format("Current bid=%d×%d | own matching dice=%d | %s.",
+                bidQty, bidFace, myCount,
+                mustNotDoubt ? "must-not-doubt rule active (holding bid or need only 1 more)"
+                        : "may doubt (does not hold enough matching dice)"));
+        explanation.add(String.format("Probabilities: P(bid true)=%.1f%%, P(exact)=%.1f%%, doubt threshold=%.1f%%, bluff rate=%.1f%%, predicted opponent doubt=%.1f%%.",
+                pAtLeast * 100, pExact * 100, doubtThreshold * 100, bluffRate * 100, predictedDoubt * 100));
+        explanation.add(String.format("Strategy: %s → %s | opponent cluster=%s | token state=%s.",
+                strategy, adapted.strategy(), cluster,
+                losing ? "behind" : winning ? "ahead" : "even"));
+        explanation.add(String.format("Statistical stage picked %s; strategy/pattern/mixed-raise layers produced %s.",
+                actionLabel(statistical), actionLabel(adapted)));
+        explanation.add("Scored raise candidates (top " + Math.min(8, raises.size()) + " of " + raises.size() + "):");
+        for (int i = 0; i < Math.min(8, raises.size()); i++) {
+            ScoredBid r = raises.get(i);
+            explanation.add(String.format("  %d×%d — score %.1f, P(true) %.1f%%%s",
+                    r.quantity(), r.faceValue(), r.score(), r.achievability() * 100,
+                    r.isBluff() ? ", classified bluff" : ""));
+        }
+        explanation.add("Why: " + decisionReason(adapted, mustNotDoubt, pAtLeast, doubtThreshold, raises));
+        return withExplanation(adapted, explanation);
+    }
+
+    private static String actionLabel(Decision d) {
+        if (d.quantity() != null && d.faceValue() != null) {
+            return d.action().toUpperCase() + " " + d.quantity() + "×" + d.faceValue();
+        }
+        return d.action().toUpperCase();
+    }
+
+    private static String decisionReason(Decision d, boolean mustNotDoubt, double pAtLeast,
+                                         double doubtThreshold, List<ScoredBid> raises) {
+        String strategyTag = d.strategy() != null ? d.strategy() : "";
+        if (strategyTag.contains("+noDoubt")) {
+            return "Never-doubt rule overrode a doubt because Hard AI holds the bid (or needs only one more matching die).";
+        }
+        if (strategyTag.contains("+break")) {
+            return "Pattern breaker flipped the chosen action so Hard AI stays less predictable.";
+        }
+        if (strategyTag.contains("+noSpotOn")) {
+            return "Hard AI never calls Spot On; its analysis was converted into a bid or doubt.";
+        }
+        if ("doubt".equals(d.action())) {
+            return String.format("Bid true probability %.1f%% vs doubt threshold %.1f%%, and no raise beat doubt.", pAtLeast * 100, doubtThreshold * 100);
+        }
+        if ("bid".equals(d.action())) {
+            String candidate = !raises.isEmpty()
+                    ? String.format(" Best scored raise was %d×%d (score %.1f).", raises.get(0).quantity(), raises.get(0).faceValue(), raises.get(0).score())
+                    : "";
+            return "Raised because the selected bid outscored doubting under the active strategy." + candidate;
+        }
+        return "Chosen by the adaptive decision pipeline.";
+    }
+
+    private static Decision withExplanation(Decision d, List<String> explanation) {
+        return new Decision(d.action(), d.quantity(), d.faceValue(), d.strategy(), d.cluster(),
+                d.doubtThreshold(), d.bluffRate(), explanation);
     }
 
     private Decision applyMixedRaise(Decision adapted, List<ScoredBid> raises, List<Integer> myDice,

@@ -223,7 +223,8 @@ public class GameController {
                     : null;
             Game game = gameService.updateGameSettings(gameId, request.getPlayerId(),
                     mode, request.getStartingDiceCount(), request.getBotGame(), request.getBotGameDelayMs(),
-                    request.getSimulate(), request.getSimulateMsPerMove(), request.getSimulateGameCount());
+                    request.getSimulate(), request.getSimulateHeadless(), request.getSimulateMsPerMove(),
+                    request.getSimulateGameCount(), request.getBotGameStepMode());
             return ResponseEntity.ok(new GameResponse(game));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().build();
@@ -433,6 +434,47 @@ public class GameController {
             authenticate(gameService.getGame(gameId), request.getPlayerId(), token);
             GameResponse response = gameService.setSimulationPaused(gameId, request.getPlayerId(), request.isPaused());
             return ResponseEntity.ok(response);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().build();
+        }
+    }
+
+
+    /** Manual forward/back step for a bot game in step mode. */
+    @PostMapping("/multiplayer/{gameId}/step")
+    public ResponseEntity<GameResponse> stepBotGame(@PathVariable String gameId,
+            @RequestBody StepGameRequest request,
+            @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
+        try {
+            authenticate(gameService.getGame(gameId), request.getPlayerId(), token);
+            int direction = request.getDirection() != null ? request.getDirection() : 1;
+            GameResponse response = gameService.stepBotGame(gameId, request.getPlayerId(), direction);
+            return ResponseEntity.ok(response);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().build();
+        }
+    }
+
+    /** Convenience aliases used by simple step controls. */
+    @PostMapping("/multiplayer/{gameId}/step-forward")
+    public ResponseEntity<GameResponse> stepForward(@PathVariable String gameId,
+            @RequestBody ActionRequest request,
+            @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
+        try {
+            authenticate(gameService.getGame(gameId), request.getPlayerId(), token);
+            return ResponseEntity.ok(gameService.stepBotGame(gameId, request.getPlayerId(), 1));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().build();
+        }
+    }
+
+    @PostMapping("/multiplayer/{gameId}/step-back")
+    public ResponseEntity<GameResponse> stepBack(@PathVariable String gameId,
+            @RequestBody ActionRequest request,
+            @RequestHeader(value = TOKEN_HEADER, required = false) String token) {
+        try {
+            authenticate(gameService.getGame(gameId), request.getPlayerId(), token);
+            return ResponseEntity.ok(gameService.stepBotGame(gameId, request.getPlayerId(), -1));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().build();
         }

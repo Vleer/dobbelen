@@ -223,8 +223,14 @@
   "game.history.allGames": "All games",
   "game.history.allGamesHint": "This game shows only the current game. All games adds together every game stored on this device, grouped by player name. Swipe left/right on the stats to switch.",
   "game.history.handsRowHint": "How often this player's revealed dice made exactly this pattern. Works at any pool size (3-6 dice, fewer as dice are lost in Liar's Dice / Mixed), counted each time dice are revealed after a doubt or spot-on.",
-  "lobby.simulate": "Simulate",
-  "lobby.simulatePerMove": "Seconds per move",
+  "lobby.step": "Paso",
+  "lobby.stepHint": "Modo paso a paso: los bots esperan a que avances o retrocedas por cada jugada.",
+  "botStats.stepBack": "Atrás",
+  "botStats.stepForward": "Paso",
+  "botStats.aiDecision": "Decisión de la IA",
+  "botStats.nextAiDecision": "Siguiente paso — decisión de la IA",
+  "lobby.simulate": "Simular (solo resultados)",
+  "lobby.simulateHint": "Ejecuta todas las partidas al instante en el servidor y solo muestra las estadísticas.",
   "botStats.title": "Live statistics",
   "botStats.handsPlayed": "Hands",
   "botStats.gamesCompleted": "Games finished",
@@ -233,5 +239,8 @@
   "lobby.simulateGames": "Number of games",
   "botStats.pause": "Pause",
   "botStats.resume": "Resume",
-  "botStats.animation": "Animation"
+  "botStats.animation": "Animation",
+  "aiInfo.whatDoesItDo": "¿Qué hace esta IA?",
+  "aiInfo.formula": "Fórmula completa (un solo script)",
+  "aiInfo.close": "Cerrar"
 }

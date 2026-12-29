@@ -225,8 +225,14 @@
   "game.history.allGames": "Alle spellen",
   "game.history.allGamesHint": "Dit spel toont alleen het huidige spel. Alle spellen telt elk opgeslagen spel op dit apparaat bij elkaar op, gegroepeerd op spelersnaam. Veeg naar links/rechts over de statistieken om te wisselen.",
   "game.history.handsRowHint": "Hoe vaak de onthulde dobbelstenen van deze speler precies dit patroon vormden. Werkt bij elke grootte (3-6 dobbelstenen, minder als dobbelstenen verloren gaan bij Liar's Dice / Mixed), geteld telkens als dobbelstenen worden onthuld na een twijfel of spot-on.",
-  "lobby.simulate": "Simuleren",
-  "lobby.simulatePerMove": "Seconden per zet",
+  "lobby.step": "Stap",
+  "lobby.stepHint": "Stapmodus: bots wachten tot je elke zet vooruit of terug stapt.",
+  "botStats.stepBack": "Terug",
+  "botStats.stepForward": "Stap",
+  "botStats.aiDecision": "AI-beslissing",
+  "botStats.nextAiDecision": "Volgende stap — AI-beslissing",
+  "lobby.simulate": "Simuleren (alleen resultaten)",
+  "lobby.simulateHint": "Draait alle spellen direct op de server en toont alleen de statistieken.",
   "botStats.title": "Live statistieken",
   "botStats.handsPlayed": "Handen",
   "botStats.gamesCompleted": "Gespeelde spellen",
@@ -235,5 +241,8 @@
   "lobby.simulateGames": "Aantal spellen",
   "botStats.pause": "Pauze",
   "botStats.resume": "Hervatten",
-  "botStats.animation": "Animatie"
+  "botStats.animation": "Animatie",
+  "aiInfo.whatDoesItDo": "Wat doet deze AI?",
+  "aiInfo.formula": "Volledige formule (één script)",
+  "aiInfo.close": "Sluiten"
 }

@@ -8,6 +8,8 @@ import { getSessionLikeStorage } from '../config/storage';
 import useWindowSize from '../utils/useWindowSize';
 import DiceSVG from './DiceSVG';
 import GameModeSelector, { ModeDiagram, MODE_ICON } from './GameModeSelector';
+import AiInfoModal, { AiQuestionButton, type AiDifficulty } from './AiInfoModal';
+import { CopyIcon } from './Icons';
 import { getPlayerColorFromString } from '../utils/playerColors';
 
 interface MultiplayerLobbyProps {
@@ -48,6 +50,7 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
   const [isInitialized, setIsInitialized] = useState(false);
   const [isPrivateGame, setIsPrivateGame] = useState(false);
   const [showGuestModeHelp, setShowGuestModeHelp] = useState(false);
+  const [infoAi, setInfoAi] = useState<AiDifficulty | null>(null);
   const [minitutorialEnabled, setMinitutorialEnabled] = useState(() => localStorage.getItem('minitutorial_enabled') === 'true');
   const [lobbyGames, setLobbyGames] = useState<Game[]>([]);
   const [lobbyExpanded, setLobbyExpanded] = useState(false);
@@ -61,7 +64,7 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
   const amSpectator =
     !!game && !!myPlayerId && (game.spectators ?? []).some((s) => s.id === myPlayerId);
   const isAiName = (name: string) =>
-    name.startsWith("AI ") || name.startsWith("🧠AI ") || name.startsWith("🎯AI ") || name.startsWith("OefaBot");
+    name.startsWith("AI ") || name.startsWith("🧠AI ") || name.startsWith("🎯AI ") || name.startsWith("OefaBot") || name.startsWith("SphinxBot");
   const lobbyBotCount = game ? game.players.filter((p) => isAiName(p.name)).length : 0;
   // Bot games seat up to 4 bots (humans spectate at start). OefaBot's 1v1
   // limit is only enforced at start, so adding bots is never locked by it.
@@ -366,10 +369,20 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
           return;
         }
 
-        // Check if game has started (from waiting or from countdown)
+        // Check if game has started (from waiting or from countdown). A
+        // simulation runs instantly, so it can already be IN_PROGRESS or even
+        // finish before the first poll; accept its terminal states too.
+        const simulationStarted = !!(
+          updatedGame.botGame &&
+          updatedGame.simulate &&
+          (updatedGame.state === "IN_PROGRESS" ||
+            updatedGame.state === "GAME_ENDED" ||
+            updatedGame.state === "ROUND_ENDED")
+        );
         if (
-          updatedGame.state === "IN_PROGRESS" &&
-          (game.state === "WAITING_FOR_PLAYERS" || game.state === "COUNTDOWN")
+          simulationStarted ||
+          (updatedGame.state === "IN_PROGRESS" &&
+            (game.state === "WAITING_FOR_PLAYERS" || game.state === "COUNTDOWN"))
         ) {
           console.log("Game started! Transitioning to game table...");
           const player = myPlayerId
@@ -382,7 +395,18 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
           }
         }
 
-        setGame(updatedGame);
+        setGame((prev) => {
+          if (
+            prev &&
+            prev.id === updatedGame.id &&
+            typeof prev.revision === 'number' &&
+            typeof updatedGame.revision === 'number' &&
+            updatedGame.revision < prev.revision
+          ) {
+            return prev;
+          }
+          return updatedGame;
+        });
       } catch (err: any) {
         console.error("Error polling game updates:", err);
         if (err.response?.status === 404) {
@@ -500,29 +524,29 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
     }
   };
 
-  const addAIPlayer = async (difficulty: "easy" | "medium" | "hard" | "oefa" = "easy") => {
+  const addAIPlayer = async (difficulty: "easy" | "medium" | "hard" | "oefa" | "sphinx" = "easy") => {
     if (!game || !isHost) return;
 
     try {
-      // OefaBot keeps its own name (numbered when repeated) and only exists
-      // for Classic Dobbelen with 3 dice — the button is hidden otherwise.
-      if (difficulty === "oefa") {
+      // Named bots keep their own numbered names and have their own eligibility.
+      if (difficulty === "oefa" || difficulty === "sphinx") {
+        const baseName = difficulty === "oefa" ? "OefaBot" : "SphinxBot";
         const existing = new Set(game.players.map((p) => p.name));
-        let aiName = "OefaBot";
+        let aiName = baseName;
         let n = 2;
         while (existing.has(aiName)) {
-          aiName = `OefaBot ${n}`;
+          aiName = `${baseName} ${n}`;
           n += 1;
         }
         const updatedGame = await gameApi.joinMultiplayerGame(game.id, aiName, false);
         setGame(updatedGame);
-        console.log("Added OefaBot player:", aiName);
+        console.log(`Added ${baseName} player:`, aiName);
         return;
       }
 
       // Get all existing AI player names to avoid duplicates
       const existingAINames = game.players
-        .filter((p) => p.name.startsWith("AI ") || p.name.startsWith("🧠AI ") || p.name.startsWith("🎯AI ") || p.name.startsWith("OefaBot"))
+        .filter((p) => p.name.startsWith("AI ") || p.name.startsWith("🧠AI ") || p.name.startsWith("🎯AI ") || p.name.startsWith("OefaBot") || p.name.startsWith("SphinxBot"))
         .map((p) => p.name.replace(/^(AI |🧠AI |🎯AI )/, ""));
 
       let aiName;
@@ -551,7 +575,7 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
       const player = game.players.find((p) => p.id === playerId);
       const isAI =
         player &&
-        (player.name.startsWith("AI ") || player.name.startsWith("🧠AI ") || player.name.startsWith("🎯AI ") || player.name.startsWith("OefaBot"));
+        (player.name.startsWith("AI ") || player.name.startsWith("🧠AI ") || player.name.startsWith("🎯AI ") || player.name.startsWith("OefaBot") || player.name.startsWith("SphinxBot"));
       if (!player || !isAI) {
         console.warn("Cannot remove non-AI player");
         return;
@@ -578,21 +602,21 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
     }
   };
 
-  /** Host toggles bot-game (humans spectate, bots play), its delay, and simulate pacing. */
+  /** Host toggles bot-game (humans spectate, bots play), its delay, and instant simulation. */
   const updateBotGame = async (
     enabled: boolean,
     delayMs: number,
     simulate: boolean,
-    simulateMsPerMove: number,
-    simulateGameCount: number
+    simulateGameCount: number,
+    stepMode: boolean
   ) => {
     if (!game || !isHost || !myPlayerId) return;
     try {
       const updatedGame = await gameApi.updateBotGameSettings(game.id, myPlayerId, {
         botGame: enabled,
         botGameDelayMs: delayMs,
+        botGameStepMode: stepMode,
         simulate,
-        simulateMsPerMove,
         simulateGameCount,
       });
       setGame(updatedGame);
@@ -1062,26 +1086,15 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                     {game?.id ?? gameId}
                   </p>
                 </div>
-                <div className="shrink-0 flex items-center gap-1.5 min-w-0">
-                  <div
-                    className="max-w-[48%] inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs md:text-sm"
-                    style={{
-                      borderColor: 'color-mix(in srgb, var(--game-border) 85%, var(--game-highlight))',
-                      backgroundColor: 'color-mix(in srgb, var(--game-surface-strong) 55%, transparent)',
-                      color: 'var(--game-text-muted)',
-                    }}
-                  >
-                    <span className="truncate">{t("lobby.youAre")}:</span>
-                    <span className="font-bold truncate" style={{ color: 'var(--game-text)' }}>{playerName}</span>
-                  </div>
+                <div className="shrink-0 flex items-center">
                   <button
                     type="button"
                     onClick={copyGameLink}
                     aria-label={t("lobby.clickToCopyLink")}
                     title={t("lobby.clickToCopyLink")}
-                    className="lobby-btn lobby-btn-ghost interactive-press w-8 h-8 min-h-0 p-0 rounded-full text-sm leading-none shrink-0"
+                    className="copy-button"
                   >
-                    📋
+                    <CopyIcon className="w-4 h-4" />
                   </button>
                 </div>
               </div>
@@ -1138,7 +1151,7 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                   </h3>
                   <span className="lobby-chip" style={{ color: 'var(--game-highlight)' }}>
                     {game.botGame
-                      ? `${game.players.filter((p) => p.name.startsWith("AI ") || p.name.startsWith("🧠AI ") || p.name.startsWith("🎯AI ") || p.name.startsWith("OefaBot")).length}/4 🤖`
+                      ? `${game.players.filter((p) => p.name.startsWith("AI ") || p.name.startsWith("🧠AI ") || p.name.startsWith("🎯AI ") || p.name.startsWith("OefaBot") || p.name.startsWith("SphinxBot")).length}/4 🤖`
                       : `${game.players.length}/${game.maxPlayers ?? MAX_PLAYERS_PER_GAME}`}
                   </span>
                 </div>
@@ -1170,8 +1183,22 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                     player.name.startsWith("AI ") ||
                     player.name.startsWith("🧠AI ") ||
                     player.name.startsWith("🎯AI ") ||
-                    player.name.startsWith("OefaBot");
-                  const aiBadge = player.name.startsWith("OefaBot")
+                    player.name.startsWith("OefaBot") ||
+                    player.name.startsWith("SphinxBot");
+                  const aiDifficulty: AiDifficulty | null = player.name.startsWith("SphinxBot")
+                    ? "sphinx"
+                    : player.name.startsWith("OefaBot")
+                      ? "oefa"
+                      : player.name.startsWith("🎯AI ")
+                        ? "hard"
+                        : player.name.startsWith("🧠AI ")
+                          ? "medium"
+                          : player.name.startsWith("AI ")
+                            ? "easy"
+                            : null;
+                  const aiBadge = player.name.startsWith("SphinxBot")
+                    ? { label: "🔮 Blueprint", color: '#818cf8', base: player.name }
+                    : player.name.startsWith("OefaBot")
                     ? { label: "🤖 3×3 optimal", color: '#22d3ee', base: player.name }
                     : player.name.startsWith("🎯AI ")
                     ? { label: "🎯 Hard", color: '#f43f5e', base: player.name.replace(/^🎯AI /, "") }
@@ -1230,6 +1257,13 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                             <span className="lobby-chip shrink-0" style={{ color: aiBadge.color }}>
                               {aiBadge.label}
                             </span>
+                            {aiDifficulty && (
+                              <AiQuestionButton
+                                difficulty={aiDifficulty}
+                                onOpen={setInfoAi}
+                                className="w-5 h-5 text-[10px]"
+                              />
+                            )}
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 min-w-0">
@@ -1295,7 +1329,8 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                         const otherHumans = game.players.filter(
                           (p) => p.id !== myPlayerId &&
                             !p.name.startsWith("AI ") && !p.name.startsWith("🧠AI ") &&
-                            !p.name.startsWith("🎯AI ") && !p.name.startsWith("OefaBot"));
+                            !p.name.startsWith("🎯AI ") && !p.name.startsWith("OefaBot") &&
+                            !p.name.startsWith("SphinxBot"));
                         if (otherHumans.length > 0 &&
                             !window.confirm(t("lobby.botGameWarning", { names: otherHumans.map((p) => p.name).join(", ") }))) {
                           return;
@@ -1303,10 +1338,10 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                       }
                       updateBotGame(
                         enabled,
-                        game.botGameDelayMs ?? 1000,
+                        game.botGameDelayMs ?? 5000,
                         enabled ? !!game.simulate : false,
-                        game.simulateMsPerMove ?? 1000,
-                        game.simulateGameCount ?? 10
+                        game.simulateGameCount ?? 10,
+                        enabled ? !!game.botGameStepMode : false
                       );
                     }}
                     className="lobby-check w-5 h-5 rounded cursor-pointer shrink-0"
@@ -1315,25 +1350,49 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                 {game.botGame && !game.simulate && (
                   <div className="space-y-1">
                     <span className="lobby-section-title block">{t("lobby.delayAfterMove")}</span>
-                    <div className="grid grid-cols-5 gap-1.5">
-                      {[0, 1000, 2000, 3000, 5000].map((ms) => (
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {[1000, 2000, 5000].map((ms) => (
                         <button
                           key={ms}
                           type="button"
                           onClick={() =>
-                            updateBotGame(true, ms, false, game.simulateMsPerMove ?? 1000, game.simulateGameCount ?? 10)
+                            updateBotGame(
+                              true,
+                              ms,
+                              false,
+                              game.simulateGameCount ?? 10,
+                              false
+                            )
                           }
-                          aria-pressed={(game.botGameDelayMs ?? 1000) === ms}
+                          aria-pressed={!game.botGameStepMode && (game.botGameDelayMs ?? 5000) === ms}
                           className={`lobby-option interactive-press py-1.5 text-xs md:text-sm font-extrabold tabular-nums ${
-                            (game.botGameDelayMs ?? 1000) === ms ? 'is-active' : ''
+                            !game.botGameStepMode && (game.botGameDelayMs ?? 5000) === ms ? 'is-active' : ''
                           }`}
                         >
-                          {ms === 0 ? '0s' : `${ms / 1000}s`}
+                          {ms / 1000}s
                         </button>
                       ))}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateBotGame(
+                            true,
+                            game.botGameDelayMs ?? 5000,
+                            false,
+                            game.simulateGameCount ?? 10,
+                            true
+                          )
+                        }
+                        aria-pressed={!!game.botGameStepMode}
+                        className={`lobby-option interactive-press py-1.5 text-xs md:text-sm font-extrabold ${
+                          game.botGameStepMode ? 'is-active' : ''
+                        }`}
+                      >
+                        {t("lobby.step")}
+                      </button>
                     </div>
                     <p className="text-[11px] text-center" style={{ color: 'var(--game-text-muted)' }}>
-                      {t("lobby.botGameHint")}
+                      {game.botGameStepMode ? t("lobby.stepHint") : t("lobby.botGameHint")}
                     </p>
                   </div>
                 )}
@@ -1347,10 +1406,10 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                         onChange={(e) =>
                           updateBotGame(
                             true,
-                            game.botGameDelayMs ?? 1000,
+                            game.botGameDelayMs ?? 5000,
                             e.target.checked,
-                            game.simulateMsPerMove ?? 1000,
-                            game.simulateGameCount ?? 10
+                            game.simulateGameCount ?? 10,
+                            e.target.checked ? false : !!game.botGameStepMode
                           )
                         }
                         className="lobby-check w-5 h-5 rounded cursor-pointer shrink-0"
@@ -1358,37 +1417,22 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                     </label>
                     {game.simulate && (
                       <div className="space-y-1">
-                        <span className="lobby-section-title block">{t("lobby.simulatePerMove")}</span>
-                        <div className="grid grid-cols-6 gap-1.5">
-                          {[100, 200, 500, 1000, 2000, 5000].map((ms) => (
-                            <button
-                              key={ms}
-                              type="button"
-                              onClick={() =>
-                                updateBotGame(true, game.botGameDelayMs ?? 1000, true, ms, game.simulateGameCount ?? 10)
-                              }
-                              aria-pressed={(game.simulateMsPerMove ?? 1000) === ms}
-                              className={`lobby-option interactive-press py-1.5 text-xs md:text-sm font-extrabold tabular-nums ${
-                                (game.simulateMsPerMove ?? 1000) === ms ? 'is-active' : ''
-                              }`}
-                            >
-                              {ms < 1000 ? `${ms / 1000}s` : `${ms / 1000}s`}
-                            </button>
-                          ))}
-                        </div>
+                        <p className="text-[11px] text-center" style={{ color: 'var(--game-text-muted)' }}>
+                          {t("lobby.simulateHint")}
+                        </p>
                         <span className="lobby-section-title block">{t("lobby.simulateGames")}</span>
-                        <div className="grid grid-cols-6 gap-1.5">
-                          {[5, 10, 25, 50, 100, 500].map((count) => (
+                        <div className="grid grid-cols-4 gap-1.5">
+                          {[10, 100, 1000, 10000].map((count) => (
                             <button
                               key={count}
                               type="button"
                               onClick={() =>
                                 updateBotGame(
                                   true,
-                                  game.botGameDelayMs ?? 1000,
+                                  game.botGameDelayMs ?? 5000,
                                   true,
-                                  game.simulateMsPerMove ?? 1000,
-                                  count
+                                  count,
+                                  false
                                 )
                               }
                               aria-pressed={(game.simulateGameCount ?? 10) === count}
@@ -1414,37 +1458,64 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                   className="order-2"
                 />
                 <span className="lobby-section-title block order-3">{t("lobby.addAi")}</span>
-                <div className={`grid gap-1.5 order-3 ${(game.gameMode ?? 'CLASSIC') === 'CLASSIC' && (game.startingDiceCount ?? 5) === 3 ? 'grid-cols-4' : 'grid-cols-3'}`}>
-                  <button
-                    onClick={() => addAIPlayer("easy")}
-                    className="lobby-btn lobby-btn-ghost interactive-press min-w-0 px-2 min-h-0 text-[11px] md:text-xs whitespace-nowrap"
-                    disabled={!canAddBot}
-                  >
-                    🎲 Easy AI
-                  </button>
-                  <button
-                    onClick={() => addAIPlayer("medium")}
-                    className="lobby-btn lobby-btn-ghost interactive-press min-w-0 px-2 min-h-0 text-[11px] md:text-xs whitespace-nowrap"
-                    disabled={!canAddBot}
-                  >
-                    🧠 Medium AI
-                  </button>
-                  <button
-                    onClick={() => addAIPlayer("hard")}
-                    className="lobby-btn lobby-btn-ghost interactive-press min-w-0 px-2 min-h-0 text-[11px] md:text-xs whitespace-nowrap"
-                    disabled={!canAddBot}
-                  >
-                    🎯 Hard AI
-                  </button>
+                <div className={`grid gap-1.5 order-3 ${
+                  (game.gameMode ?? 'CLASSIC') === 'CLASSIC'
+                    ? ((game.startingDiceCount ?? 5) === 3 ? 'grid-cols-5' : 'grid-cols-4')
+                    : 'grid-cols-3'
+                }`}>
+                  {([
+                    { id: 'easy' as const, label: '🎲 Easy AI' },
+                    { id: 'medium' as const, label: '🧠 Medium AI' },
+                    { id: 'hard' as const, label: '🎯 Hard AI' },
+                  ]).map((bot) => (
+                    <div key={bot.id} className="relative min-w-0">
+                      <button
+                        onClick={() => addAIPlayer(bot.id)}
+                        className="lobby-btn lobby-btn-ghost interactive-press w-full min-w-0 px-2 min-h-0 text-[11px] md:text-xs whitespace-nowrap"
+                        disabled={!canAddBot}
+                      >
+                        {bot.label}
+                      </button>
+                      <AiQuestionButton
+                        difficulty={bot.id}
+                        onOpen={setInfoAi}
+                        className="absolute -top-1.5 -right-1.5 z-10 w-5 h-5 text-[10px]"
+                      />
+                    </div>
+                  ))}
+                  {(game.gameMode ?? 'CLASSIC') === 'CLASSIC' && (
+                    <div className="relative min-w-0">
+                      <button
+                        onClick={() => addAIPlayer("sphinx")}
+                        className="lobby-btn lobby-btn-ghost interactive-press w-full min-w-0 px-2 min-h-0 text-[11px] md:text-xs whitespace-nowrap"
+                        disabled={!canAddBot}
+                        title="SphinxBot — Bayesian blueprint bot"
+                      >
+                        🔮 SphinxBot
+                      </button>
+                      <AiQuestionButton
+                        difficulty="sphinx"
+                        onOpen={setInfoAi}
+                        className="absolute -top-1.5 -right-1.5 z-10 w-5 h-5 text-[10px]"
+                      />
+                    </div>
+                  )}
                   {(game.gameMode ?? 'CLASSIC') === 'CLASSIC' && (game.startingDiceCount ?? 5) === 3 && (
-                    <button
-                      onClick={() => addAIPlayer("oefa")}
-                      className="lobby-btn lobby-btn-ghost interactive-press min-w-0 px-2 min-h-0 text-[11px] md:text-xs whitespace-nowrap"
-                      disabled={!canAddBot}
-                      title="OefaBot — optimal from the 3×3 table"
-                    >
-                      🤖 OefaBot
-                    </button>
+                    <div className="relative min-w-0">
+                      <button
+                        onClick={() => addAIPlayer("oefa")}
+                        className="lobby-btn lobby-btn-ghost interactive-press w-full min-w-0 px-2 min-h-0 text-[11px] md:text-xs whitespace-nowrap"
+                        disabled={!canAddBot}
+                        title="OefaBot — optimal from the 3×3 table"
+                      >
+                        🤖 OefaBot
+                      </button>
+                      <AiQuestionButton
+                        difficulty="oefa"
+                        onOpen={setInfoAi}
+                        className="absolute -top-1.5 -right-1.5 z-10 w-5 h-5 text-[10px]"
+                      />
+                    </div>
                   )}
                 </div>
                 <button
@@ -1468,7 +1539,8 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                       if (game.botGame) {
                         const botCount = game.players.filter((p) =>
                           p.name.startsWith("AI ") || p.name.startsWith("🧠AI ") ||
-                          p.name.startsWith("🎯AI ") || p.name.startsWith("OefaBot")).length;
+                          p.name.startsWith("🎯AI ") || p.name.startsWith("OefaBot") ||
+                          p.name.startsWith("SphinxBot")).length;
                         if (botCount < 2) {
                           setError(t("lobby.botGameNeedBots"));
                           return;
@@ -1476,7 +1548,8 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                         const otherHumans = game.players.filter(
                           (p) => p.id !== myPlayerId &&
                             !p.name.startsWith("AI ") && !p.name.startsWith("🧠AI ") &&
-                            !p.name.startsWith("🎯AI ") && !p.name.startsWith("OefaBot"));
+                            !p.name.startsWith("🎯AI ") && !p.name.startsWith("OefaBot") &&
+                            !p.name.startsWith("SphinxBot"));
                         if (otherHumans.length > 0 &&
                             !window.confirm(t("lobby.botGameWarning", { names: otherHumans.map((p) => p.name).join(", ") }))) {
                           return;
@@ -1486,6 +1559,22 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
                       const startedGame = await gameApi.startMultiplayerGame(gameId, myPlayerId ?? '');
                       setGame(startedGame);
                       setError("");
+                      // Simulations have no countdown and can complete before the
+                      // next poll, so enter the results screen immediately.
+                      if (
+                        startedGame.botGame &&
+                        startedGame.simulate &&
+                        (startedGame.state === "IN_PROGRESS" ||
+                          startedGame.state === "GAME_ENDED" ||
+                          startedGame.state === "ROUND_ENDED")
+                      ) {
+                        const me =
+                          startedGame.players.find((p) => p.id === myPlayerId) ??
+                          (startedGame.spectators ?? []).find((s) => s.id === myPlayerId);
+                        if (me) {
+                          onGameStart(startedGame, me.id, me.name);
+                        }
+                      }
                     } catch (err: any) {
                       console.error("Error starting game:", err);
                       setError(
@@ -1536,6 +1625,7 @@ const MultiplayerLobby: React.FC<MultiplayerLobbyProps> = ({
         )}
         </div>
       </div>
+      <AiInfoModal difficulty={infoAi} onClose={() => setInfoAi(null)} />
     </div>
   );
 };

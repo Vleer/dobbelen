@@ -26,10 +26,16 @@ export function normalizeGame<T extends Partial<Game> & RawBooleanAliases>(raw: 
         : 5,
     botGame: !!game.botGame,
     botGameDelayMs:
-      typeof game.botGameDelayMs === 'number' ? game.botGameDelayMs : 1000,
+      typeof game.botGameDelayMs === 'number' ? game.botGameDelayMs : 5000,
+    botGameStepMode: !!game.botGameStepMode,
+    stepIndex: typeof game.stepIndex === 'number' ? game.stepIndex : -1,
+    stepCount: typeof game.stepCount === 'number' ? game.stepCount : 0,
+    canStepBack: !!game.canStepBack,
+    canStepForward: !!game.canStepForward,
+    lastAiDecision: game.lastAiDecision ?? null,
     simulate: !!game.simulate,
-    simulateMsPerMove:
-      typeof game.simulateMsPerMove === 'number' ? game.simulateMsPerMove : 1000,
+    // Simulation is always results-only; mirror the flag for compatibility.
+    simulateHeadless: !!game.simulate,
     simulateGameCount:
       typeof game.simulateGameCount === 'number' ? game.simulateGameCount : 10,
     simulateGamesCompleted:
