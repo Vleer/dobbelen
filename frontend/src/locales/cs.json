@@ -3,6 +3,9 @@
   "game.subtitle": "Klasická bluffovací hra",
   "lobby.createGame": "Nová hra",
   "lobby.privateGame": "Soukromá hra",
+  "lobby.offlineMode": "Offline režim",
+  "lobby.offlineHint": "Hraj hry a používej simulátor bez internetu. Pro online hraní odškrtni.",
+
   "lobby.clickToCopyLink": "Kliknutím zkopírujete odkaz",
   "lobby.cancelNewGame": "Zrušit",
   "lobby.cancelGame": "Zrušit hru",

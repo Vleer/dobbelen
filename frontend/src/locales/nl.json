@@ -3,6 +3,9 @@
   "game.subtitle": "Het klassieke bluffspel",
   "lobby.createGame": "Nieuw Spel",
   "lobby.privateGame": "Privéspel",
+  "lobby.offlineMode": "Offline modus",
+  "lobby.offlineHint": "Speel spellen en gebruik de simulator zonder internet. Vink uit om online te spelen.",
+
   "lobby.clickToCopyLink": "Klik hier om link te kopiëren",
   "lobby.cancelNewGame": "Annuleren",
   "lobby.cancelGame": "Spel annuleren",

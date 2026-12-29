@@ -3,6 +3,9 @@
   "game.subtitle": "The classic bluffing game",
   "lobby.createGame": "Create New Game",
   "lobby.privateGame": "Private game",
+  "lobby.offlineMode": "Offline mode",
+  "lobby.offlineHint": "Play games and run the simulator without internet. Uncheck to play online.",
+
   "lobby.minitutorial": "Tutorial",
   "lobby.clickToCopyLink": "Click here to copy link",
   "lobby.cancelNewGame": "Cancel",

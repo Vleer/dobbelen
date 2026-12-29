@@ -4,6 +4,7 @@ import { Game } from '../types/game';
 import { getWsBaseUrl } from '../config/backend';
 import { getPlayerToken } from '../config/playerToken';
 import { normalizeGame } from '../utils/normalizeGame';
+import { offlineGameEngine } from '../offline/offlineGameEngine';
 
 export interface WebSocketCallbacks {
   onGameUpdate: (game: Game) => void;
@@ -21,6 +22,11 @@ export class WebSocketService {
   private onError: ((message: string) => void) | null = null;
 
   connect(gameId: string, callbacks: WebSocketCallbacks | ((game: Game) => void)) {
+    if (offlineGameEngine.isLocalGame(gameId)) {
+      // Offline/local games run entirely in the browser/app; no socket is needed.
+      this.disconnect();
+      return;
+    }
     const onGameUpdate = typeof callbacks === 'function' ? callbacks : callbacks.onGameUpdate;
     const onPlayerLeft = typeof callbacks === 'function' ? undefined : callbacks.onPlayerLeft ?? undefined;
     const onGameCancelled = typeof callbacks === 'function' ? undefined : callbacks.onGameCancelled ?? undefined;
@@ -163,6 +169,7 @@ export class WebSocketService {
 
   sendAction(action: string, data: any, playerId: string): boolean {
     const gameId = this.gameId;
+    if (gameId && offlineGameEngine.isLocalGame(gameId)) return false;
     console.log('📤 WebSocketService.sendAction called:', { action, data, playerId, gameId });
     if (this.stompClient && gameId && this.stompClient.connected) {
       // The websocket transport carries no authentication, so the server requires the same

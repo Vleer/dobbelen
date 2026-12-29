@@ -3,6 +3,9 @@
   "game.subtitle": "El clásico juego de faroleo",
   "lobby.createGame": "Crear partida nueva",
   "lobby.privateGame": "Partida privada",
+  "lobby.offlineMode": "Modo sin conexión",
+  "lobby.offlineHint": "Juega y usa el simulador sin internet. Desmarca para jugar en línea.",
+
   "lobby.clickToCopyLink": "Pulsa aquí para copiar el enlace",
   "lobby.cancelNewGame": "Cancelar",
   "lobby.cancelGame": "Cancelar partida",

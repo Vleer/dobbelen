@@ -56,3 +56,11 @@ export const CopyIcon: React.FC<IconProps> = ({ className = 'w-full h-full' }) =
     <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
   </svg>
 );
+
+export const DownloadIcon: React.FC<IconProps> = ({ className = 'w-full h-full' }) => (
+  <svg {...baseSvgProps} className={className}>
+    <path d="M12 3v12" />
+    <path d="m7 10 5 5 5-5" />
+    <path d="M4 20h16" />
+  </svg>
+);
